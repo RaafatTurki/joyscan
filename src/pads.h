@@ -1,0 +1,99 @@
+#pragma once
+
+#include <string.h>
+#include <SDL3/SDL_events.h>
+#include <SDL3/SDL_gamepad.h>
+#include <SDL3/SDL_hints.h>
+#include <SDL3/SDL_init.h>
+#include <SDL3/SDL_joystick.h>
+#include "raylib.h"
+#include "input.h"
+
+#define MAX_PADS 8
+
+typedef struct {
+  SDL_JoystickID id;
+  SDL_Joystick *joy;
+  SDL_Gamepad *gamepad;
+} Pad;
+
+typedef struct {
+  Pad pad[MAX_PADS];
+  int count;
+  int current;
+} Pads;
+
+static void pads_init(Pads *ps) {
+  memset(ps, 0, sizeof(*ps));
+  ps->current = -1;
+  SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+  if (!SDL_Init(SDL_INIT_GAMEPAD)) TraceLog(LOG_FATAL, "JOYSCAN: SDL_Init failed: %s", SDL_GetError());
+}
+
+static void pad_close(Pad *pad) {
+  SDL_CloseGamepad(pad->gamepad);
+}
+
+static void pads_deinit(Pads *ps) {
+  for (int i = 0; i < ps->count; i++) pad_close(&ps->pad[i]);
+  SDL_Quit();
+}
+
+static Pad *pads_find(Pads *ps, SDL_JoystickID id) {
+  for (int i = 0; i < ps->count; i++) {
+    if (ps->pad[i].id == id) return &ps->pad[i];
+  }
+  return NULL;
+}
+
+static void pads_connect(Pads *ps, SDL_JoystickID id) {
+  if (pads_find(ps, id) || !SDL_IsGamepad(id)) return;
+  if (ps->count == MAX_PADS) {
+    TraceLog(LOG_WARNING, "JOYSCAN: Ignoring controller %u, %d are connected already", id, MAX_PADS);
+    return;
+  }
+  Pad *pad = &ps->pad[ps->count];
+  memset(pad, 0, sizeof(*pad));
+  pad->id = id;
+  pad->joy = SDL_OpenJoystick(id);
+  if (!pad->joy) {
+    TraceLog(LOG_WARNING, "JOYSCAN: Failed to open controller %u: %s", id, SDL_GetError());
+    return;
+  }
+  pad->gamepad = SDL_OpenGamepad(id);
+  if (!pad->gamepad) {
+    TraceLog(LOG_WARNING, "JOYSCAN: Failed to open controller %u as a gamepad: %s", id, SDL_GetError());
+    SDL_CloseJoystick(pad->joy);
+    return;
+  }
+  ps->current = ps->count++;
+  TraceLog(LOG_INFO, "JOYSCAN: Connected controller %u: %s", id, SDL_GetJoystickName(pad->joy));
+}
+
+static void pads_disconnect(Pads *ps, SDL_JoystickID id) {
+  int i = 0;
+  while (i < ps->count && ps->pad[i].id != id) i++;
+  if (i == ps->count) return;
+
+  pad_close(&ps->pad[i]);
+  memmove(&ps->pad[i], &ps->pad[i + 1], (ps->count - i - 1) * sizeof(Pad));
+  ps->count--;
+
+  if (ps->current == i) ps->current = ps->count > 0 ? 0 : -1;
+  else if (ps->current > i) ps->current--;
+  TraceLog(LOG_INFO, "JOYSCAN: Disconnected controller %u", id);
+}
+
+static void pads_update(Pads *ps) {
+  SDL_Event event;
+  while (SDL_PollEvent(&event)) {
+    if (event.type == SDL_EVENT_JOYSTICK_ADDED) pads_connect(ps, event.jdevice.which);
+    else if (event.type == SDL_EVENT_JOYSTICK_REMOVED) pads_disconnect(ps, event.jdevice.which);
+  }
+}
+
+static void pads_handle_keys(Pads *ps) {
+  if (ps->current < 0) return;
+  if (IsKeyPressed(KEY_DOWN)) ps->current = (ps->current + 1) % ps->count;
+  if (IsKeyPressed(KEY_UP)) ps->current = (ps->current + ps->count - 1) % ps->count;
+}

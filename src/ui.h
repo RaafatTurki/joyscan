@@ -1,0 +1,30 @@
+#pragma once
+
+#include <math.h>
+#include <stdio.h>
+#include "raylib.h"
+
+#define ARRAY_LEN(a) (int)(sizeof(a) / sizeof((a)[0]))
+
+#define COLOR_BG (Color){0, 0, 0, 255}
+#define COLOR_OUTLINE (Color){78, 89, 111, 255}
+#define COLOR_PRESS (Color){255, 255, 255, 255}
+#define COLOR_TEXT (Color){255, 255, 255, 255}
+#define COLOR_MUTED (Color){150, 160, 180, 255}
+#define COLOR_WARN (Color){235, 87, 87, 255}
+
+#define TEXT_SIZE 20
+
+static void draw_text_centered(const char *text, Rectangle bounds, float y, int size, Color color) {
+  int width = MeasureText(text, size);
+  DrawText(text, (int)(bounds.x + (bounds.width - width) / 2.0f), (int)y, size, color);
+}
+
+static void draw_text_right(const char *text, float right, float y, int size, Color color) {
+  DrawText(text, (int)(right - MeasureText(text, size)), (int)y, size, color);
+}
+
+static float draw_text_run(const char *text, float x, float y, int size, Color color, float gap) {
+  DrawText(text, (int)x, (int)y, size, color);
+  return x + MeasureText(text, size) + gap;
+}

@@ -1,27 +1,51 @@
 NAME = joyscan
 SRC = src
-FILTER = 'MAIN:|DEBUG:'
+BUILD = build
+OBJ = $(BUILD)/obj
+FILTER = 'JOYSCAN:|DEBUG:'
 
 RAYLIB_SRC = deps/raylib/src
 RAYLIB_LIB = $(RAYLIB_SRC)/libraylib.a
 
+SDL_SRC = deps/SDL
+SDL_BUILD = $(BUILD)/sdl
+SDL_LIB = $(SDL_BUILD)/libSDL3.a
+SDL_CMAKE_FLAGS = -DCMAKE_BUILD_TYPE=Release -DSDL_UNIX_CONSOLE_BUILD=ON -DSDL_SHARED=OFF -DSDL_STATIC=ON \
+	-DSDL_TEST_LIBRARY=OFF -DSDL_EXAMPLES=OFF -DSDL_AUDIO=OFF -DSDL_VIDEO=OFF -DSDL_DIALOG=OFF -DSDL_TRAY=OFF \
+	-DSDL_HAPTIC=OFF -DSDL_POWER=OFF -DSDL_SENSOR=OFF -DSDL_DBUS=OFF -DSDL_IBUS=OFF -DSDL_LIBURING=OFF
+
 CC = gcc
 CFLAGS ?= -O2 -g -Wall -Wextra
-CPPFLAGS += -isystem $(RAYLIB_SRC)
-LDLIBS = $(RAYLIB_LIB) -lm -lpthread -ldl -lrt -lX11
+CPPFLAGS += -MMD -MP $(addprefix -isystem ,$(RAYLIB_SRC) $(SDL_SRC)/include)
+LDLIBS = $(SDL_LIB) $(RAYLIB_LIB) -lm -lpthread -ldl -lrt -lX11
 
-.PHONY: compile run debug
+.PHONY: compile clean run debug
 
 compile: $(NAME)
 
-$(NAME): $(SRC)/main.c $(RAYLIB_LIB)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(LDLIBS) -o $@
+$(NAME): $(OBJ)/main.o $(RAYLIB_LIB) $(SDL_LIB)
+	$(CC) $(LDFLAGS) $< $(LDLIBS) -o $@
+
+$(OBJ)/main.o: $(SRC)/main.c | $(OBJ)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+
+$(OBJ):
+	mkdir -p $@
 
 $(RAYLIB_LIB):
 	$(MAKE) -C $(RAYLIB_SRC) PLATFORM=PLATFORM_DESKTOP RAYLIB_LIBTYPE=STATIC
+
+$(SDL_LIB):
+	cmake -S $(SDL_SRC) -B $(SDL_BUILD) $(SDL_CMAKE_FLAGS)
+	cmake --build $(SDL_BUILD) -j
+
+clean:
+	rm -rf $(OBJ) $(NAME)
 
 run: compile
 	stdbuf -oL ./$(NAME)
 
 debug: compile
 	stdbuf -oL ./$(NAME) | grep -E $(FILTER)
+
+-include $(OBJ)/main.d

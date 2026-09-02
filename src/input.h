@@ -1,33 +1,33 @@
 #pragma once
 
-#include <raylib.h>
+#include <math.h>
+#include <SDL3/SDL_gamepad.h>
+#include "raylib.h"
 
-typedef enum {
-  BUTTON,
-  ANALOG,
-} InputType;
+#define STICK_COUNT 2
 
 typedef struct {
-  int id;
-  Color color;
-  int x;
-  int y;
-  int s;
-  InputType type;
-  char *name;
-  float idle_value;
-} Input;
+  const char *name;
+  SDL_GamepadAxis axis_x;
+  SDL_GamepadAxis axis_y;
+  SDL_GamepadButton thumb;
+  SDL_GamepadAxis trigger;
+  const char *trigger_name;
+} Stick;
 
+static const Stick STICKS[STICK_COUNT] = {
+  { "Left stick",  SDL_GAMEPAD_AXIS_LEFTX,  SDL_GAMEPAD_AXIS_LEFTY,  SDL_GAMEPAD_BUTTON_LEFT_STICK,  SDL_GAMEPAD_AXIS_LEFT_TRIGGER,  "L2" },
+  { "Right stick", SDL_GAMEPAD_AXIS_RIGHTX, SDL_GAMEPAD_AXIS_RIGHTY, SDL_GAMEPAD_BUTTON_RIGHT_STICK, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, "R2" },
+};
 
-Input input_new(int id, Color color, int x, int y, int s, InputType type, float idle_value, char* name) { 
-  Input input;
-  input.id = id;
-  input.color = color;
-  input.x = x;
-  input.y = y;
-  input.s = s;
-  input.type = type;
-  input.idle_value = idle_value;
-  input.name = name;
-  return input;
+static float axis_fraction(Sint16 value) {
+  return value / (float)SDL_JOYSTICK_AXIS_MAX;
+}
+
+static Vector2 gamepad_stick(SDL_Gamepad *g, const Stick *s) {
+  return (Vector2){axis_fraction(SDL_GetGamepadAxis(g, s->axis_x)), axis_fraction(SDL_GetGamepadAxis(g, s->axis_y))};
+}
+
+static float gamepad_trigger(SDL_Gamepad *g, const Stick *s) {
+  return axis_fraction(SDL_GetGamepadAxis(g, s->trigger));
 }
