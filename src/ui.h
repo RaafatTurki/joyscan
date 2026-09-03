@@ -28,3 +28,10 @@ static float draw_text_run(const char *text, float x, float y, int size, Color c
   DrawText(text, (int)x, (int)y, size, color);
   return x + MeasureText(text, size) + gap;
 }
+
+static void draw_label_value(const char *label, const char *fmt, float value, float left, float right, float y, int size) {
+  char text[16];
+  snprintf(text, sizeof(text), fmt, value);
+  DrawText(label, (int)left, (int)y, size, COLOR_MUTED);
+  draw_text_right(text, right, y, size, COLOR_TEXT);
+}

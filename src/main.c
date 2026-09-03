@@ -6,14 +6,10 @@
 #include "nanosvgrast.h"
 
 #include "controller.h"
+#include "layout.h"
 #include "pads.h"
+#include "stick_panel.h"
 #include "ui.h"
-
-#define LAYOUT_PADDING 30
-#define FOOTER_TEXT_SIZE 10
-#define FOOTER_MARGIN 10
-#define FOOTER_LINES 2
-#define FOOTER_HEIGHT (FOOTER_MARGIN + FOOTER_LINES * FOOTER_TEXT_SIZE)
 
 static const char *CREDITS[FOOTER_LINES] = {"raafat.turki@protonmail.com", "muhammedturki@protonmail.com"};
 
@@ -52,12 +48,13 @@ static void draw_no_controller(int w, int h) {
 
 static void draw_current_pad(Pads *pads, int w, int h) {
   Pad *pad = &pads->pad[pads->current];
-  float max_width = w - 2 * LAYOUT_PADDING;
-  float max_height = h - FOOTER_HEIGHT - 2 * LAYOUT_PADDING;
-  float ctrl_width = fmaxf(fminf(fminf(CTRL_SVG_WIDTH, max_width), max_height * CTRL_SVG_WIDTH / CTRL_SVG_HEIGHT), 0);
-  float ctrl_height = ctrl_width * CTRL_SVG_HEIGHT / CTRL_SVG_WIDTH;
-  Rectangle area = {(w - ctrl_width) / 2, (h - FOOTER_HEIGHT - ctrl_height) / 2, ctrl_width, ctrl_height};
-  controller_draw(pad->gamepad, pad->smooth, area, 1);
+  LayoutPlan plan = layout_plan(w, h);
+  Layout layout = layout_compute(w, h, plan);
+
+  if (plan.stick_scale > 0) {
+    for (int i = 0; i < STICK_COUNT; i++) stick_panel_draw(pad, i, layout.box[BOX_STICK_LEFT + i]);
+  }
+  controller_draw(pad->gamepad, pad->smooth, layout.box[BOX_CONTROLLER], 1);
 }
 
 static void draw_app(Pads *pads) {
