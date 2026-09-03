@@ -1,5 +1,6 @@
 #pragma once
 
+#include <math.h>
 #include <string.h>
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_gamepad.h>
@@ -10,11 +11,13 @@
 #include "input.h"
 
 #define MAX_PADS 8
+#define STICK_SMOOTH_SECONDS 0.024f
 
 typedef struct {
   SDL_JoystickID id;
   SDL_Joystick *joy;
   SDL_Gamepad *gamepad;
+  Vector2 smooth[STICK_COUNT];
 } Pad;
 
 typedef struct {
@@ -84,12 +87,23 @@ static void pads_disconnect(Pads *ps, SDL_JoystickID id) {
   TraceLog(LOG_INFO, "JOYSCAN: Disconnected controller %u", id);
 }
 
+static void pad_update(Pad *pad, float dt) {
+  float ease = 1 - expf(-dt / STICK_SMOOTH_SECONDS);
+  for (int i = 0; i < STICK_COUNT; i++) {
+    Vector2 raw = gamepad_stick(pad->gamepad, &STICKS[i]);
+    pad->smooth[i].x += (raw.x - pad->smooth[i].x) * ease;
+    pad->smooth[i].y += (raw.y - pad->smooth[i].y) * ease;
+  }
+}
+
 static void pads_update(Pads *ps) {
   SDL_Event event;
   while (SDL_PollEvent(&event)) {
     if (event.type == SDL_EVENT_JOYSTICK_ADDED) pads_connect(ps, event.jdevice.which);
     else if (event.type == SDL_EVENT_JOYSTICK_REMOVED) pads_disconnect(ps, event.jdevice.which);
   }
+
+  for (int i = 0; i < ps->count; i++) pad_update(&ps->pad[i], GetFrameTime());
 }
 
 static void pads_handle_keys(Pads *ps) {

@@ -2,6 +2,7 @@ NAME = joyscan
 SRC = src
 BUILD = build
 OBJ = $(BUILD)/obj
+GEN = $(BUILD)/gen
 FILTER = 'JOYSCAN:|DEBUG:'
 
 RAYLIB_SRC = deps/raylib/src
@@ -16,7 +17,7 @@ SDL_CMAKE_FLAGS = -DCMAKE_BUILD_TYPE=Release -DSDL_UNIX_CONSOLE_BUILD=ON -DSDL_S
 
 CC = gcc
 CFLAGS ?= -O2 -g -Wall -Wextra
-CPPFLAGS += -MMD -MP $(addprefix -isystem ,$(RAYLIB_SRC) $(SDL_SRC)/include)
+CPPFLAGS += -MMD -MP -I$(GEN) $(addprefix -isystem ,$(RAYLIB_SRC) deps/nanosvg/src $(SDL_SRC)/include)
 LDLIBS = $(SDL_LIB) $(RAYLIB_LIB) -lm -lpthread -ldl -lrt -lX11
 
 .PHONY: compile clean run debug
@@ -26,10 +27,13 @@ compile: $(NAME)
 $(NAME): $(OBJ)/main.o $(RAYLIB_LIB) $(SDL_LIB)
 	$(CC) $(LDFLAGS) $< $(LDLIBS) -o $@
 
-$(OBJ)/main.o: $(SRC)/main.c | $(OBJ)
+$(OBJ)/main.o: $(SRC)/main.c $(GEN)/controller_svg.inc | $(OBJ)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
-$(OBJ):
+$(GEN)/controller_svg.inc: assets/controller.svg | $(GEN)
+	od -An -v -tx1 $< | sed 's/ \([0-9a-f][0-9a-f]\)/0x\1,/g' > $@
+
+$(OBJ) $(GEN):
 	mkdir -p $@
 
 $(RAYLIB_LIB):
@@ -40,7 +44,7 @@ $(SDL_LIB):
 	cmake --build $(SDL_BUILD) -j
 
 clean:
-	rm -rf $(OBJ) $(NAME)
+	rm -rf $(OBJ) $(GEN) $(NAME)
 
 run: compile
 	stdbuf -oL ./$(NAME)
