@@ -8,6 +8,7 @@
 #include "controller.h"
 #include "layout.h"
 #include "pads.h"
+#include "status_bar.h"
 #include "stick_panel.h"
 #include "ui.h"
 
@@ -54,7 +55,9 @@ static void draw_current_pad(Pads *pads, int w, int h) {
   if (plan.stick_scale > 0) {
     for (int i = 0; i < STICK_COUNT; i++) stick_panel_draw(pad, i, layout.box[BOX_STICK_LEFT + i]);
   }
-  controller_draw(pad->gamepad, pad->smooth, layout.box[BOX_CONTROLLER], 1);
+  Rectangle ctrl_box = layout.box[BOX_CONTROLLER];
+  controller_draw(pad->gamepad, pad->smooth, ctrl_box, 1);
+  status_bar_draw(pad, layout.box[BOX_STATUS_BAR]);
 }
 
 static void draw_app(Pads *pads) {

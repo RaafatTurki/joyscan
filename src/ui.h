@@ -29,6 +29,10 @@ static float draw_text_run(const char *text, float x, float y, int size, Color c
   return x + MeasureText(text, size) + gap;
 }
 
+static void draw_bottom_border(Rectangle r) {
+  DrawLineEx((Vector2){r.x, r.y + r.height}, (Vector2){r.x + r.width, r.y + r.height}, 1, COLOR_OUTLINE);
+}
+
 static void draw_label_value(const char *label, const char *fmt, float value, float left, float right, float y, int size) {
   char text[16];
   snprintf(text, sizeof(text), fmt, value);

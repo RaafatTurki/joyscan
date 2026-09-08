@@ -4,6 +4,7 @@
 #include "controller.h"
 #include "pads.h"
 #include "stick_panel.h"
+#include "status_bar.h"
 
 #define LAYOUT_PADDING 30
 #define STICK_PANEL_MIN_SCALE 0.6f
@@ -15,7 +16,7 @@
 #define FOOTER_HEIGHT (FOOTER_MARGIN + FOOTER_LINES * FOOTER_TEXT_SIZE)
 
 #define LAYOUT_BOXES(X) \
-  X(STICK_LEFT) X(STICK_RIGHT) X(CONTROLLER)
+  X(STATUS_BAR) X(STICK_LEFT) X(STICK_RIGHT) X(CONTROLLER)
 
 typedef enum {
 #define X(name) BOX_##name,
@@ -36,12 +37,19 @@ static LayoutPlan layout_plan(int w, int h) {
   LayoutPlan plan = {0};
 
   float width = w - 2 * LAYOUT_PADDING;
-  float height = h - FOOTER_HEIGHT - 2 * LAYOUT_PADDING;
+  float height = h - STATUS_BAR_HEIGHT - FOOTER_HEIGHT - 2 * LAYOUT_PADDING;
 
   float by_width = (width - STICK_PANEL_MIN_CTRL_WIDTH - 2 * LAYOUT_PADDING) / (2 * STICK_PANEL_WIDTH);
   float scale = fminf(1.0f, fminf(height / STICK_PANEL_HEIGHT, by_width));
   plan.stick_scale = scale < STICK_PANEL_MIN_SCALE ? 0 : scale;
   return plan;
+}
+
+static Rectangle cut_top(Rectangle *r, float height) {
+  Rectangle top = {r->x, r->y, r->width, height};
+  r->y += height;
+  r->height -= height;
+  return top;
 }
 
 static Rectangle center_in(Rectangle r, float w, float h) {
@@ -50,7 +58,9 @@ static Rectangle center_in(Rectangle r, float w, float h) {
 
 static Layout layout_compute(int w, int h, LayoutPlan plan) {
   Layout l = {0};
-  Rectangle r = {LAYOUT_PADDING, LAYOUT_PADDING, w - 2 * LAYOUT_PADDING, h - FOOTER_HEIGHT - 2 * LAYOUT_PADDING};
+  Rectangle r = {0, 0, (float)w, (float)(h - FOOTER_HEIGHT)};
+  l.box[BOX_STATUS_BAR] = cut_top(&r, STATUS_BAR_HEIGHT);
+  r = (Rectangle){r.x + LAYOUT_PADDING, r.y + LAYOUT_PADDING, r.width - 2 * LAYOUT_PADDING, r.height - 2 * LAYOUT_PADDING};
 
   float stick_width = STICK_PANEL_WIDTH * plan.stick_scale;
   float sticks_width = plan.stick_scale > 0 ? 2 * (stick_width + LAYOUT_PADDING) : 0;
