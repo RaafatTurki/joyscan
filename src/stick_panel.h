@@ -22,7 +22,7 @@ static Vector2 stick_trace_point(Vector2 center, float radius, const float *trac
   return (Vector2){center.x + cosf(angle) * trace[bin] * radius, center.y + sinf(angle) * trace[bin] * radius};
 }
 
-static void draw_stick_plot(Rectangle plot, Vector2 pos, bool thumb_down, const float *trace, float scale) {
+static void draw_stick_plot(Rectangle plot, Vector2 pos, bool thumb_down, const float *trace, float deadzone, float scale) {
   Vector2 center = {plot.x + plot.width / 2, plot.y + plot.height / 2};
   float radius = plot.width / 2;
 
@@ -30,6 +30,7 @@ static void draw_stick_plot(Rectangle plot, Vector2 pos, bool thumb_down, const 
   DrawLineV((Vector2){plot.x, center.y}, (Vector2){plot.x + plot.width, center.y}, Fade(COLOR_OUTLINE, 0.6f));
   DrawLineV((Vector2){center.x, plot.y}, (Vector2){center.x, plot.y + plot.height}, Fade(COLOR_OUTLINE, 0.6f));
   DrawCircleLinesV(center, radius, COLOR_OUTLINE);
+  if (deadzone > 0) DrawCircleLinesV(center, deadzone * radius, COLOR_MUTED);
 
   for (int i = 0; i < STICK_TRACE_BINS; i++) {
     int next = (i + 1) % STICK_TRACE_BINS;
@@ -65,6 +66,7 @@ static void stick_panel_draw(const Pad *pad, int stick, Rectangle bounds) {
   SDL_Gamepad *g = pad->gamepad;
   const Stick *s = &STICKS[stick];
   const float *trace = pad->diag.trace[stick];
+  const StickRest *rest = &pad->diag.rest[stick];
   float scale = bounds.width / STICK_PANEL_WIDTH;
   int text_size = (int)(TEXT_SIZE * scale);
   int small_size = (int)(STICK_SMALL_TEXT_SIZE * scale);
@@ -77,7 +79,8 @@ static void stick_panel_draw(const Pad *pad, int stick, Rectangle bounds) {
 
   float plot_size = STICK_PLOT_SIZE * scale;
   Rectangle plot = {bounds.x + (bounds.width - plot_size) / 2, y, plot_size, plot_size};
-  draw_stick_plot(plot, pos, SDL_GetGamepadButton(g, s->thumb), trace, scale);
+  float deadzone = rest->rested ? stick_rest_deadzone(rest) : 0;
+  draw_stick_plot(plot, pos, SDL_GetGamepadButton(g, s->thumb), trace, deadzone, scale);
   y += plot_size + gap;
 
   float mid = plot.x + plot.width / 2;
@@ -89,7 +92,17 @@ static void stick_panel_draw(const Pad *pad, int stick, Rectangle bounds) {
   float error = stick_trace_circularity_error(trace);
   if (error < 0) snprintf(info, sizeof(info), "rotate stick to trace range");
   else snprintf(info, sizeof(info), "circularity error %.1f%%", error * 100);
-  y = draw_note(info, bounds, y, small_size, COLOR_MUTED, gap * 1.5f);
+  y = draw_note(info, bounds, y, small_size, COLOR_MUTED, gap / 2);
+
+  Color drift_color = COLOR_MUTED;
+  if (!rest->rested) {
+    snprintf(info, sizeof(info), "let go to measure drift");
+  } else {
+    float drift = stick_rest_drift(rest);
+    snprintf(info, sizeof(info), "drift %.3f  deadzone %.2f", drift, deadzone);
+    if (drift > DRIFT_WARN) drift_color = COLOR_WARN;
+  }
+  y = draw_note(info, bounds, y, small_size, drift_color, gap * 1.5f);
 
   Rectangle trigger_row = {plot.x, y, plot.width, (float)text_size};
   draw_trigger_meter(s->trigger_name, gamepad_trigger(g, s), trigger_row, text_size, scale);
