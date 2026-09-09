@@ -8,6 +8,7 @@
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_joystick.h>
 #include "raylib.h"
+#include "diagnostics.h"
 #include "input.h"
 
 #define MAX_PADS 8
@@ -18,6 +19,7 @@ typedef struct {
   SDL_Joystick *joy;
   SDL_Gamepad *gamepad;
   Vector2 smooth[STICK_COUNT];
+  Diag diag;
 } Pad;
 
 typedef struct {
@@ -58,6 +60,7 @@ static void pads_connect(Pads *ps, SDL_JoystickID id) {
   Pad *pad = &ps->pad[ps->count];
   memset(pad, 0, sizeof(*pad));
   pad->id = id;
+  diag_reset(&pad->diag);
   pad->joy = SDL_OpenJoystick(id);
   if (!pad->joy) {
     TraceLog(LOG_WARNING, "JOYSCAN: Failed to open controller %u: %s", id, SDL_GetError());
@@ -93,6 +96,7 @@ static void pad_update(Pad *pad, float dt) {
     Vector2 raw = gamepad_stick(pad->gamepad, &STICKS[i]);
     pad->smooth[i].x += (raw.x - pad->smooth[i].x) * ease;
     pad->smooth[i].y += (raw.y - pad->smooth[i].y) * ease;
+    stick_trace_add(pad->diag.trace[i], raw.x, raw.y);
   }
 }
 
@@ -110,4 +114,5 @@ static void pads_handle_keys(Pads *ps) {
   if (ps->current < 0) return;
   if (IsKeyPressed(KEY_DOWN)) ps->current = (ps->current + 1) % ps->count;
   if (IsKeyPressed(KEY_UP)) ps->current = (ps->current + ps->count - 1) % ps->count;
+  if (IsKeyPressed(KEY_R)) diag_reset(&ps->pad[ps->current].diag);
 }

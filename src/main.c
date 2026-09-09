@@ -18,6 +18,7 @@ static const char *CREDITS[FOOTER_LINES] = {"raafat.turki@protonmail.com", "muha
 
 static const char *HINTS[] = {
   "Up/Down: switch controller",
+  "R: reset measurements",
   "Q: quit",
 };
 
