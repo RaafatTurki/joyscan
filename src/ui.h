@@ -34,6 +34,11 @@ static void draw_bottom_border(Rectangle r) {
   DrawLineEx((Vector2){r.x, r.y + r.height}, (Vector2){r.x + r.width, r.y + r.height}, 1, COLOR_OUTLINE);
 }
 
+static void draw_bar_tick(Rectangle bar, float fraction) {
+  float x = bar.x + bar.width * fminf(fmaxf(fraction, 0), 1);
+  DrawLineEx((Vector2){x, bar.y - 4}, (Vector2){x, bar.y + bar.height + 4}, 2, COLOR_MUTED);
+}
+
 static void draw_label_value(const char *label, const char *fmt, float value, float left, float right, float y, int size) {
   char text[16];
   snprintf(text, sizeof(text), fmt, value);

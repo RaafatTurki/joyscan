@@ -16,6 +16,10 @@
 #define DRIFT_WARN 0.1f
 
 typedef struct {
+  float min, max;
+} AxisRange;
+
+typedef struct {
   Uint64 last_down;
   int chatter;
 } ButtonLog;
@@ -32,11 +36,23 @@ typedef struct {
 typedef struct {
   float trace[STICK_COUNT][STICK_TRACE_BINS];
   StickRest rest[STICK_COUNT];
+  AxisRange axes[SDL_GAMEPAD_AXIS_COUNT];
   ButtonLog buttons[SDL_GAMEPAD_BUTTON_COUNT];
 } Diag;
 
 static void diag_reset(Diag *d) {
   memset(d, 0, sizeof(*d));
+  for (int i = 0; i < SDL_GAMEPAD_AXIS_COUNT; i++) d->axes[i] = (AxisRange){INFINITY, -INFINITY};
+}
+
+static bool axis_range_seen(const AxisRange *r) {
+  return r->min <= r->max;
+}
+
+static void axis_range_add(AxisRange *r, Sint16 value) {
+  float v = axis_fraction(value);
+  r->min = fminf(r->min, v);
+  r->max = fmaxf(r->max, v);
 }
 
 static void button_log_press(ButtonLog *b, Uint64 timestamp) {
@@ -89,6 +105,9 @@ static SDL_JoystickID event_joystick(const SDL_Event *e) {
 
 static void diag_handle_event(Diag *d, const SDL_Event *e) {
   switch (e->type) {
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+      if (e->gaxis.axis < SDL_GAMEPAD_AXIS_COUNT) axis_range_add(&d->axes[e->gaxis.axis], e->gaxis.value);
+      break;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
       if (e->gbutton.button < SDL_GAMEPAD_BUTTON_COUNT) button_log_press(&d->buttons[e->gbutton.button], e->common.timestamp);
       break;

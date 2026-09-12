@@ -45,7 +45,7 @@ static void draw_stick_plot(Rectangle plot, Vector2 pos, bool thumb_down, const 
   DrawCircleLinesV(dot, dot_radius, COLOR_PRESS);
 }
 
-static void draw_trigger_meter(const char *name, float value, Rectangle row, int size, float scale) {
+static void draw_trigger_meter(const char *name, float value, const AxisRange *travel, Rectangle row, int size, float scale) {
   float label_width = (float)MeasureText(name, size) + STICK_GAP * scale;
   float value_width = (float)MeasureText("0.000", size) + STICK_GAP * scale;
 
@@ -55,6 +55,10 @@ static void draw_trigger_meter(const char *name, float value, Rectangle row, int
   Rectangle bar = {row.x + label_width, row.y + (size - bar_height) / 2, row.width - label_width - value_width, bar_height};
   DrawRectangleRec((Rectangle){bar.x, bar.y, bar.width * value, bar.height}, COLOR_PRESS);
   DrawRectangleLinesEx(bar, 1, COLOR_OUTLINE);
+  if (axis_range_seen(travel)) {
+    draw_bar_tick(bar, travel->min);
+    draw_bar_tick(bar, travel->max);
+  }
 }
 
 static float draw_note(const char *text, Rectangle bounds, float y, int size, Color color, float gap) {
@@ -67,6 +71,7 @@ static void stick_panel_draw(const Pad *pad, int stick, Rectangle bounds) {
   const Stick *s = &STICKS[stick];
   const float *trace = pad->diag.trace[stick];
   const StickRest *rest = &pad->diag.rest[stick];
+  const AxisRange *travel = &pad->diag.axes[s->trigger];
   float scale = bounds.width / STICK_PANEL_WIDTH;
   int text_size = (int)(TEXT_SIZE * scale);
   int small_size = (int)(STICK_SMALL_TEXT_SIZE * scale);
@@ -105,5 +110,10 @@ static void stick_panel_draw(const Pad *pad, int stick, Rectangle bounds) {
   y = draw_note(info, bounds, y, small_size, drift_color, gap * 1.5f);
 
   Rectangle trigger_row = {plot.x, y, plot.width, (float)text_size};
-  draw_trigger_meter(s->trigger_name, gamepad_trigger(g, s), trigger_row, text_size, scale);
+  draw_trigger_meter(s->trigger_name, gamepad_trigger(g, s), travel, trigger_row, text_size, scale);
+  y += text_size + gap / 2;
+
+  if (axis_range_seen(travel)) snprintf(info, sizeof(info), "travel %.3f - %.3f", travel->min, travel->max);
+  else snprintf(info, sizeof(info), "pull to measure travel");
+  draw_note(info, bounds, y, small_size, COLOR_MUTED, 0);
 }
