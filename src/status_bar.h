@@ -56,6 +56,11 @@ static void status_bar_draw(const Pad *pad, Rectangle bounds) {
   float x = draw_text_run(SDL_GetJoystickName(pad->joy), bounds.x + STATUS_PADDING, text_y, text_size, COLOR_TEXT, STATUS_SEGMENT_GAP);
   const char *connection = connection_name(SDL_GetJoystickConnectionState(pad->joy));
   if (connection) x = draw_text_run(connection, x, text_y, text_size, COLOR_MUTED, STATUS_SEGMENT_GAP);
+  if (pad->diag.rate.hz > 0) {
+    char rate[16];
+    snprintf(rate, sizeof(rate), "%.0f Hz", pad->diag.rate.hz);
+    x = draw_text_run(rate, x, text_y, text_size, COLOR_MUTED, STATUS_SEGMENT_GAP);
+  }
   int percent;
   SDL_PowerState power = SDL_GetJoystickPowerInfo(pad->joy, &percent);
   if (power_state_name(power)) x = draw_battery(power, percent, x, center_y, text_size);

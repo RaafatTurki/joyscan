@@ -90,7 +90,8 @@ static void pads_disconnect(Pads *ps, SDL_JoystickID id) {
   TraceLog(LOG_INFO, "JOYSCAN: Disconnected controller %u", id);
 }
 
-static void pad_update(Pad *pad, float dt) {
+static void pad_update(Pad *pad, float dt, double now) {
+  rate_update(&pad->diag.rate, now);
   float ease = 1 - expf(-dt / STICK_SMOOTH_SECONDS);
   for (int i = 0; i < STICK_COUNT; i++) {
     Vector2 raw = gamepad_stick(pad->gamepad, &STICKS[i]);
@@ -102,6 +103,7 @@ static void pad_update(Pad *pad, float dt) {
 }
 
 static void pads_update(Pads *ps) {
+  double now = GetTime();
   SDL_Event event;
   while (SDL_PollEvent(&event)) {
     if (event.type == SDL_EVENT_JOYSTICK_ADDED) pads_connect(ps, event.jdevice.which);
@@ -113,7 +115,7 @@ static void pads_update(Pads *ps) {
     }
   }
 
-  for (int i = 0; i < ps->count; i++) pad_update(&ps->pad[i], GetFrameTime());
+  for (int i = 0; i < ps->count; i++) pad_update(&ps->pad[i], GetFrameTime(), now);
 }
 
 static void pads_handle_keys(Pads *ps) {

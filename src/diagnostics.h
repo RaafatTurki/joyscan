@@ -9,6 +9,7 @@
 #include "stick_trace.h"
 
 #define CHATTER_NS 40000
+#define RATE_WINDOW_SECONDS 1.0
 #define REST_SAMPLES 30
 #define REST_RADIUS 0.3f
 #define REST_SPREAD 0.08f
@@ -34,15 +35,23 @@ typedef struct {
 } StickRest;
 
 typedef struct {
+  int reports;
+  double window_start;
+  float hz;
+} RateMeter;
+
+typedef struct {
   float trace[STICK_COUNT][STICK_TRACE_BINS];
   StickRest rest[STICK_COUNT];
   AxisRange axes[SDL_GAMEPAD_AXIS_COUNT];
   ButtonLog buttons[SDL_GAMEPAD_BUTTON_COUNT];
+  RateMeter rate;
 } Diag;
 
 static void diag_reset(Diag *d) {
   memset(d, 0, sizeof(*d));
   for (int i = 0; i < SDL_GAMEPAD_AXIS_COUNT; i++) d->axes[i] = (AxisRange){INFINITY, -INFINITY};
+  d->rate.window_start = GetTime();
 }
 
 static bool axis_range_seen(const AxisRange *r) {
@@ -90,6 +99,18 @@ static void stick_rest_add(StickRest *s, Vector2 pos) {
   s->max_radius = fmaxf(s->max_radius, radius);
 }
 
+static void rate_count(RateMeter *r) {
+  r->reports++;
+}
+
+static void rate_update(RateMeter *r, double now) {
+  double elapsed = now - r->window_start;
+  if (elapsed < RATE_WINDOW_SECONDS) return;
+  r->hz = (float)(r->reports / elapsed);
+  r->reports = 0;
+  r->window_start = now;
+}
+
 static SDL_JoystickID event_joystick(const SDL_Event *e) {
   switch (e->type) {
     case SDL_EVENT_JOYSTICK_AXIS_MOTION: return e->jaxis.which;
@@ -104,6 +125,7 @@ static SDL_JoystickID event_joystick(const SDL_Event *e) {
 }
 
 static void diag_handle_event(Diag *d, const SDL_Event *e) {
+  rate_count(&d->rate);
   switch (e->type) {
     case SDL_EVENT_GAMEPAD_AXIS_MOTION:
       if (e->gaxis.axis < SDL_GAMEPAD_AXIS_COUNT) axis_range_add(&d->axes[e->gaxis.axis], e->gaxis.value);
