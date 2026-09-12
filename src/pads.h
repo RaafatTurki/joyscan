@@ -106,6 +106,11 @@ static void pads_update(Pads *ps) {
   while (SDL_PollEvent(&event)) {
     if (event.type == SDL_EVENT_JOYSTICK_ADDED) pads_connect(ps, event.jdevice.which);
     else if (event.type == SDL_EVENT_JOYSTICK_REMOVED) pads_disconnect(ps, event.jdevice.which);
+    else {
+      Pad *pad = pads_find(ps, event_joystick(&event));
+      if (!pad) continue;
+      diag_handle_event(&pad->diag, &event);
+    }
   }
 
   for (int i = 0; i < ps->count; i++) pad_update(&ps->pad[i], GetFrameTime());

@@ -2,16 +2,23 @@
 
 #include <math.h>
 #include <string.h>
+#include <SDL3/SDL_events.h>
 #include <SDL3/SDL_gamepad.h>
 #include "raylib.h"
 #include "input.h"
 #include "stick_trace.h"
 
+#define CHATTER_NS 40000
 #define REST_SAMPLES 30
 #define REST_RADIUS 0.3f
 #define REST_SPREAD 0.08f
 #define DEADZONE_MARGIN 0.02f
 #define DRIFT_WARN 0.1f
+
+typedef struct {
+  Uint64 last_down;
+  int chatter;
+} ButtonLog;
 
 typedef struct {
   Vector2 samples[REST_SAMPLES];
@@ -25,10 +32,16 @@ typedef struct {
 typedef struct {
   float trace[STICK_COUNT][STICK_TRACE_BINS];
   StickRest rest[STICK_COUNT];
+  ButtonLog buttons[SDL_GAMEPAD_BUTTON_COUNT];
 } Diag;
 
 static void diag_reset(Diag *d) {
   memset(d, 0, sizeof(*d));
+}
+
+static void button_log_press(ButtonLog *b, Uint64 timestamp) {
+  if (b->last_down && timestamp - b->last_down < CHATTER_NS) b->chatter++;
+  b->last_down = timestamp;
 }
 
 static float stick_rest_drift(const StickRest *s) {
@@ -59,4 +72,25 @@ static void stick_rest_add(StickRest *s, Vector2 pos) {
   s->rested = true;
   s->center = (Vector2){sum.x / REST_SAMPLES, sum.y / REST_SAMPLES};
   s->max_radius = fmaxf(s->max_radius, radius);
+}
+
+static SDL_JoystickID event_joystick(const SDL_Event *e) {
+  switch (e->type) {
+    case SDL_EVENT_JOYSTICK_AXIS_MOTION: return e->jaxis.which;
+    case SDL_EVENT_JOYSTICK_BALL_MOTION: return e->jball.which;
+    case SDL_EVENT_JOYSTICK_HAT_MOTION: return e->jhat.which;
+    case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
+    case SDL_EVENT_JOYSTICK_BUTTON_UP: return e->jbutton.which;
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION: return e->gaxis.which;
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN: return e->gbutton.which;
+    default: return 0;
+  }
+}
+
+static void diag_handle_event(Diag *d, const SDL_Event *e) {
+  switch (e->type) {
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+      if (e->gbutton.button < SDL_GAMEPAD_BUTTON_COUNT) button_log_press(&d->buttons[e->gbutton.button], e->common.timestamp);
+      break;
+  }
 }

@@ -40,7 +40,7 @@ static void draw_no_controller(int w, int h) {
   float ctrl_width = fminf(fminf(CTRL_SVG_WIDTH, w * 0.5f), max_height * CTRL_SVG_WIDTH / CTRL_SVG_HEIGHT);
   float ctrl_height = ctrl_width * CTRL_SVG_HEIGHT / CTRL_SVG_WIDTH;
   float top = (h - FOOTER_HEIGHT - ctrl_height - NO_CONTROLLER_TEXT_HEIGHT) / 2;
-  if (ctrl_width > 0) controller_draw(NULL, NULL, (Rectangle){(w - ctrl_width) / 2, top, ctrl_width, ctrl_height}, 0.35f);
+  if (ctrl_width > 0) controller_draw(NULL, NULL, NULL, (Rectangle){(w - ctrl_width) / 2, top, ctrl_width, ctrl_height}, 0.35f);
 
   Rectangle screen = {0, 0, (float)w, (float)h};
   float text_y = top + ctrl_height + 30;
@@ -57,7 +57,8 @@ static void draw_current_pad(Pads *pads, int w, int h) {
     for (int i = 0; i < STICK_COUNT; i++) stick_panel_draw(pad, i, layout.box[BOX_STICK_LEFT + i]);
   }
   Rectangle ctrl_box = layout.box[BOX_CONTROLLER];
-  controller_draw(pad->gamepad, pad->smooth, ctrl_box, 1);
+  controller_draw(pad->gamepad, pad->smooth, &pad->diag, ctrl_box, 1);
+  controller_draw_chatter(&pad->diag, ctrl_box, ctrl_box.y + ctrl_box.height - BAR_ROW_TEXT_SIZE);
   status_bar_draw(pad, layout.box[BOX_STATUS_BAR]);
 }
 

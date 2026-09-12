@@ -14,6 +14,7 @@
 #define COLOR_WARN (Color){235, 87, 87, 255}
 
 #define TEXT_SIZE 20
+#define BAR_ROW_TEXT_SIZE 16
 
 static void draw_text_centered(const char *text, Rectangle bounds, float y, int size, Color color) {
   int width = MeasureText(text, size);

@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "raylib.h"
+#include "diagnostics.h"
 #include "input.h"
 #include "svg.h"
 #include "ui.h"
@@ -42,6 +43,7 @@ static const struct {
 
 typedef struct {
   bool press[SDL_GAMEPAD_BUTTON_COUNT];
+  bool chatter[SDL_GAMEPAD_BUTTON_COUNT];
   float trigger[STICK_COUNT];
   Vector2 stick[STICK_COUNT];
 } CtrlFrame;
@@ -109,6 +111,7 @@ static void controller_rasterize(const CtrlFrame *f) {
   for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; i++) {
     if (!ctrl.buttons[i]) continue;
     if (f->press[i]) svg_set_fill(ctrl.buttons[i], COLOR_PRESS);
+    if (f->chatter[i]) svg_set_stroke(ctrl.buttons[i], COLOR_WARN);
   }
   for (int i = 0; i < STICK_COUNT; i++) {
     SDL_GamepadButton thumb = STICKS[i].thumb;
@@ -119,6 +122,7 @@ static void controller_rasterize(const CtrlFrame *f) {
     svg_translate(body, dx, dy);
     svg_translate(dot, dx, dy);
     svg_set_fill(body, Fade(COLOR_PRESS, hypotf(f->stick[i].x, f->stick[i].y)));
+    if (f->chatter[thumb]) svg_set_stroke(body, COLOR_WARN);
     if (f->press[thumb]) {
       svg_set_fill(dot, COLOR_PRESS);
       svg_set_stroke(dot, COLOR_BG);
@@ -129,7 +133,7 @@ static void controller_rasterize(const CtrlFrame *f) {
   UpdateTexture(ctrl.tex, ctrl.svg.pixels);
 }
 
-static void controller_draw(SDL_Gamepad *g, const Vector2 smooth[STICK_COUNT], Rectangle area, float alpha) {
+static void controller_draw(SDL_Gamepad *g, const Vector2 smooth[STICK_COUNT], const Diag *diag, Rectangle area, float alpha) {
   CtrlFrame f;
   memset(&f, 0, sizeof(f));
   for (int i = 0; g && i < SDL_GAMEPAD_BUTTON_COUNT; i++) f.press[i] = SDL_GetGamepadButton(g, i);
@@ -137,6 +141,7 @@ static void controller_draw(SDL_Gamepad *g, const Vector2 smooth[STICK_COUNT], R
     f.trigger[i] = gamepad_trigger(g, &STICKS[i]);
     f.stick[i] = smooth[i];
   }
+  for (int i = 0; diag && i < SDL_GAMEPAD_BUTTON_COUNT; i++) f.chatter[i] = diag->buttons[i].chatter > 0;
 
   if (!ctrl.rasterized || memcmp(&f, &ctrl.shown, sizeof(f)) != 0) {
     controller_rasterize(&f);
@@ -146,4 +151,16 @@ static void controller_draw(SDL_Gamepad *g, const Vector2 smooth[STICK_COUNT], R
 
   Vector2 pos = {roundf(area.x), roundf(area.y)};
   DrawTextureEx(ctrl.tex, pos, 0, area.width / CTRL_SVG_WIDTH, Fade(WHITE, alpha));
+}
+
+static void controller_draw_chatter(const Diag *diag, Rectangle area, float y) {
+  char text[256] = "Chatter:";
+  int len = (int)strlen(text);
+  bool any = false;
+  for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT && len < (int)sizeof(text); i++) {
+    if (diag->buttons[i].chatter == 0) continue;
+    len += snprintf(text + len, sizeof(text) - len, " %s x%d", SDL_GetGamepadStringForButton((SDL_GamepadButton)i), diag->buttons[i].chatter);
+    any = true;
+  }
+  if (any) draw_text_centered(text, area, y, BAR_ROW_TEXT_SIZE, COLOR_WARN);
 }
