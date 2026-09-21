@@ -13,6 +13,7 @@
 
 #define MAX_PADS 8
 #define STICK_SMOOTH_SECONDS 0.024f
+#define TRIGGER_ACTIVITY_THRESHOLD 0.5f
 
 typedef struct {
   SDL_JoystickID id;
@@ -20,12 +21,14 @@ typedef struct {
   SDL_Gamepad *gamepad;
   Vector2 smooth[STICK_COUNT];
   Diag diag;
+  double last_activity;
 } Pad;
 
 typedef struct {
   Pad pad[MAX_PADS];
   int count;
   int current;
+  bool follow;
 } Pads;
 
 static void pads_init(Pads *ps) {
@@ -60,6 +63,7 @@ static void pads_connect(Pads *ps, SDL_JoystickID id) {
   Pad *pad = &ps->pad[ps->count];
   memset(pad, 0, sizeof(*pad));
   pad->id = id;
+  pad->last_activity = -INFINITY;
   diag_reset(&pad->diag);
   pad->joy = SDL_OpenJoystick(id);
   if (!pad->joy) {
@@ -90,6 +94,23 @@ static void pads_disconnect(Pads *ps, SDL_JoystickID id) {
   TraceLog(LOG_INFO, "JOYSCAN: Disconnected controller %u", id);
 }
 
+static bool pad_has_activity(const Pad *pad) {
+  for (int i = 0; i < SDL_GetNumJoystickButtons(pad->joy); i++) {
+    if (SDL_GetJoystickButton(pad->joy, i)) return true;
+  }
+  for (int i = 0; i < SDL_GetNumJoystickHats(pad->joy); i++) {
+    if (SDL_GetJoystickHat(pad->joy, i) != SDL_HAT_CENTERED) return true;
+  }
+  for (int i = 0; i < STICK_COUNT; i++) {
+    if (gamepad_trigger(pad->gamepad, &STICKS[i]) > TRIGGER_ACTIVITY_THRESHOLD) return true;
+  }
+  return false;
+}
+
+static bool event_is_press(const SDL_Event *e) {
+  return e->type == SDL_EVENT_JOYSTICK_BUTTON_DOWN || (e->type == SDL_EVENT_JOYSTICK_HAT_MOTION && e->jhat.value != SDL_HAT_CENTERED);
+}
+
 static void pad_update(Pad *pad, float dt, double now) {
   rate_update(&pad->diag.rate, now);
   float ease = 1 - expf(-dt / STICK_SMOOTH_SECONDS);
@@ -102,6 +123,10 @@ static void pad_update(Pad *pad, float dt, double now) {
   }
 }
 
+static bool pad_active_since(const Pad *pad, double t) {
+  return pad->last_activity >= t;
+}
+
 static void pads_update(Pads *ps) {
   double now = GetTime();
   SDL_Event event;
@@ -112,10 +137,19 @@ static void pads_update(Pads *ps) {
       Pad *pad = pads_find(ps, event_joystick(&event));
       if (!pad) continue;
       diag_handle_event(&pad->diag, &event);
+      if (event_is_press(&event)) pad->last_activity = now;
     }
   }
 
-  for (int i = 0; i < ps->count; i++) pad_update(&ps->pad[i], GetFrameTime(), now);
+  for (int i = 0; i < ps->count; i++) {
+    pad_update(&ps->pad[i], GetFrameTime(), now);
+    if (pad_has_activity(&ps->pad[i])) ps->pad[i].last_activity = now;
+  }
+
+  if (!ps->follow) return;
+  for (int i = 0; i < ps->count; i++) {
+    if (pad_active_since(&ps->pad[i], now)) ps->current = i;
+  }
 }
 
 static void pads_handle_keys(Pads *ps) {
