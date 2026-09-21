@@ -1,5 +1,8 @@
 #include "raylib.h"
 
+#define RAYGUI_IMPLEMENTATION
+#include "raygui.h"
+#undef RAYGUI_IMPLEMENTATION
 #define NANOSVG_IMPLEMENTATION
 #include "nanosvg.h"
 #define NANOSVGRAST_IMPLEMENTATION
@@ -10,6 +13,7 @@
 #include "pads.h"
 #include "status_bar.h"
 #include "stick_panel.h"
+#include "tab_strip.h"
 #include "ui.h"
 
 static const char *CREDITS[FOOTER_LINES] = {"raafat.turki@protonmail.com", "muhammedturki@protonmail.com"};
@@ -18,6 +22,7 @@ static const char *CREDITS[FOOTER_LINES] = {"raafat.turki@protonmail.com", "muha
 
 static const char *HINTS[] = {
   "Up/Down: switch controller",
+  "1-8: jump to controller",
   "R: reset measurements",
   "Q: quit",
 };
@@ -50,7 +55,7 @@ static void draw_no_controller(int w, int h) {
 
 static void draw_current_pad(Pads *pads, int w, int h) {
   Pad *pad = &pads->pad[pads->current];
-  LayoutPlan plan = layout_plan(w, h);
+  LayoutPlan plan = layout_plan(w, h, pads);
   Layout layout = layout_compute(w, h, plan);
 
   if (plan.stick_scale > 0) {
@@ -60,6 +65,7 @@ static void draw_current_pad(Pads *pads, int w, int h) {
   controller_draw(pad->gamepad, pad->smooth, &pad->diag, ctrl_box, 1);
   controller_draw_chatter(&pad->diag, ctrl_box, ctrl_box.y + ctrl_box.height - BAR_ROW_TEXT_SIZE);
   status_bar_draw(pad, layout.box[BOX_STATUS_BAR]);
+  if (plan.tab_strip_height > 0) tab_strip_draw(pads, layout.box[BOX_TAB_STRIP]);
 }
 
 static void draw_app(Pads *pads) {
@@ -78,6 +84,7 @@ static int run(void) {
   InitWindow(1280, 800, "JoyScan");
   SetTargetFPS(60);
   SetExitKey(KEY_Q);
+  ui_apply_theme();
   controller_init();
 
   Pads pads;

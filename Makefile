@@ -17,7 +17,7 @@ SDL_CMAKE_FLAGS = -DCMAKE_BUILD_TYPE=Release -DSDL_UNIX_CONSOLE_BUILD=ON -DSDL_S
 
 CC = gcc
 CFLAGS ?= -O2 -g -Wall -Wextra
-CPPFLAGS += -MMD -MP -I$(GEN) $(addprefix -isystem ,$(RAYLIB_SRC) deps/nanosvg/src $(SDL_SRC)/include)
+CPPFLAGS += -MMD -MP -I$(GEN) $(addprefix -isystem ,$(RAYLIB_SRC) deps/raygui/src deps/nanosvg/src $(SDL_SRC)/include)
 LDLIBS = $(SDL_LIB) $(RAYLIB_LIB) -lm -lpthread -ldl -lrt -lX11
 
 .PHONY: compile clean run debug

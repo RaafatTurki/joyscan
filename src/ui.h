@@ -3,6 +3,7 @@
 #include <math.h>
 #include <stdio.h>
 #include "raylib.h"
+#include "raygui.h"
 
 #define ARRAY_LEN(a) (int)(sizeof(a) / sizeof((a)[0]))
 
@@ -15,6 +16,23 @@
 
 #define TEXT_SIZE 20
 #define BAR_ROW_TEXT_SIZE 16
+
+static void ui_apply_theme(void) {
+  GuiSetStyle(DEFAULT, BORDER_COLOR_NORMAL, ColorToInt(COLOR_OUTLINE));
+  GuiSetStyle(DEFAULT, BASE_COLOR_NORMAL, ColorToInt(COLOR_BG));
+  GuiSetStyle(DEFAULT, TEXT_COLOR_NORMAL, ColorToInt(COLOR_TEXT));
+  GuiSetStyle(DEFAULT, BORDER_COLOR_FOCUSED, ColorToInt(COLOR_PRESS));
+  GuiSetStyle(DEFAULT, BASE_COLOR_FOCUSED, ColorToInt(COLOR_OUTLINE));
+  GuiSetStyle(DEFAULT, TEXT_COLOR_FOCUSED, ColorToInt(COLOR_TEXT));
+  GuiSetStyle(DEFAULT, BORDER_COLOR_PRESSED, ColorToInt(COLOR_PRESS));
+  GuiSetStyle(DEFAULT, BASE_COLOR_PRESSED, ColorToInt(COLOR_PRESS));
+  GuiSetStyle(DEFAULT, TEXT_COLOR_PRESSED, ColorToInt(COLOR_BG));
+  GuiSetStyle(DEFAULT, LINE_COLOR, ColorToInt(COLOR_OUTLINE));
+  GuiSetStyle(DEFAULT, BACKGROUND_COLOR, ColorToInt(COLOR_BG));
+
+  GuiSetStyle(DEFAULT, TEXT_SIZE, TEXT_SIZE);
+  GuiEnableTooltip();
+}
 
 static void draw_text_centered(const char *text, Rectangle bounds, float y, int size, Color color) {
   int width = MeasureText(text, size);

@@ -122,5 +122,8 @@ static void pads_handle_keys(Pads *ps) {
   if (ps->current < 0) return;
   if (IsKeyPressed(KEY_DOWN)) ps->current = (ps->current + 1) % ps->count;
   if (IsKeyPressed(KEY_UP)) ps->current = (ps->current + ps->count - 1) % ps->count;
+  for (int n = 0; n < ps->count; n++) {
+    if (IsKeyPressed(KEY_ONE + n)) ps->current = n;
+  }
   if (IsKeyPressed(KEY_R)) diag_reset(&ps->pad[ps->current].diag);
 }

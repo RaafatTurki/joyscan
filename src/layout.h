@@ -5,6 +5,7 @@
 #include "pads.h"
 #include "stick_panel.h"
 #include "status_bar.h"
+#include "tab_strip.h"
 
 #define LAYOUT_PADDING 30
 #define STICK_PANEL_MIN_SCALE 0.6f
@@ -16,7 +17,7 @@
 #define FOOTER_HEIGHT (FOOTER_MARGIN + FOOTER_LINES * FOOTER_TEXT_SIZE)
 
 #define LAYOUT_BOXES(X) \
-  X(STATUS_BAR) X(STICK_LEFT) X(STICK_RIGHT) X(CONTROLLER)
+  X(TAB_STRIP) X(STATUS_BAR) X(STICK_LEFT) X(STICK_RIGHT) X(CONTROLLER)
 
 typedef enum {
 #define X(name) BOX_##name,
@@ -26,6 +27,7 @@ typedef enum {
 } Box;
 
 typedef struct {
+  float tab_strip_height;
   float stick_scale;
 } LayoutPlan;
 
@@ -33,11 +35,13 @@ typedef struct {
   Rectangle box[BOX_COUNT];
 } Layout;
 
-static LayoutPlan layout_plan(int w, int h) {
-  LayoutPlan plan = {0};
+static LayoutPlan layout_plan(int w, int h, const Pads *ps) {
+  LayoutPlan plan = {
+    .tab_strip_height = tab_strip_height(ps),
+  };
 
   float width = w - 2 * LAYOUT_PADDING;
-  float height = h - STATUS_BAR_HEIGHT - FOOTER_HEIGHT - 2 * LAYOUT_PADDING;
+  float height = h - plan.tab_strip_height - STATUS_BAR_HEIGHT - FOOTER_HEIGHT - 2 * LAYOUT_PADDING;
 
   float by_width = (width - STICK_PANEL_MIN_CTRL_WIDTH - 2 * LAYOUT_PADDING) / (2 * STICK_PANEL_WIDTH);
   float scale = fminf(1.0f, fminf(height / STICK_PANEL_HEIGHT, by_width));
@@ -59,6 +63,7 @@ static Rectangle center_in(Rectangle r, float w, float h) {
 static Layout layout_compute(int w, int h, LayoutPlan plan) {
   Layout l = {0};
   Rectangle r = {0, 0, (float)w, (float)(h - FOOTER_HEIGHT)};
+  l.box[BOX_TAB_STRIP] = cut_top(&r, plan.tab_strip_height);
   l.box[BOX_STATUS_BAR] = cut_top(&r, STATUS_BAR_HEIGHT);
   r = (Rectangle){r.x + LAYOUT_PADDING, r.y + LAYOUT_PADDING, r.width - 2 * LAYOUT_PADDING, r.height - 2 * LAYOUT_PADDING};
 
