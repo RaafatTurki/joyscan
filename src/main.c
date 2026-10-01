@@ -10,6 +10,7 @@
 
 #include "controller.h"
 #include "layout.h"
+#include "output_bar.h"
 #include "pads.h"
 #include "status_bar.h"
 #include "stick_panel.h"
@@ -53,7 +54,7 @@ static void draw_no_controller(int w, int h) {
   draw_text_centered("Connect one over USB or Bluetooth", screen, text_y + 40, 20, COLOR_MUTED);
 }
 
-static void draw_current_pad(Pads *pads, int w, int h) {
+static void draw_current_pad(Pads *pads, OutputBar *output_bar, int w, int h) {
   Pad *pad = &pads->pad[pads->current];
   LayoutPlan plan = layout_plan(w, h, pads);
   Layout layout = layout_compute(w, h, plan);
@@ -65,17 +66,18 @@ static void draw_current_pad(Pads *pads, int w, int h) {
   controller_draw(pad->gamepad, pad->smooth, &pad->diag, ctrl_box, 1);
   controller_draw_chatter(&pad->diag, ctrl_box, ctrl_box.y + ctrl_box.height - BAR_ROW_TEXT_SIZE);
   status_bar_draw(pad, layout.box[BOX_STATUS_BAR]);
+  if (plan.output_bar_height > 0) output_bar_draw(output_bar, pad, layout.box[BOX_OUTPUT_BAR]);
   if (plan.tab_strip_height > 0) tab_strip_draw(pads, layout.box[BOX_TAB_STRIP]);
 }
 
-static void draw_app(Pads *pads) {
+static void draw_app(Pads *pads, OutputBar *output_bar) {
   pads_handle_keys(pads);
 
   int w = GetScreenWidth();
   int h = GetScreenHeight();
   ClearBackground(COLOR_BG);
   if (pads->current < 0) draw_no_controller(w, h);
-  else draw_current_pad(pads, w, h);
+  else draw_current_pad(pads, output_bar, w, h);
   draw_footer(w, h);
 }
 
@@ -89,11 +91,12 @@ static int run(void) {
 
   Pads pads;
   pads_init(&pads);
+  OutputBar output_bar = {0};
 
   while (!WindowShouldClose()) {
     pads_update(&pads);
     BeginDrawing();
-    draw_app(&pads);
+    draw_app(&pads, &output_bar);
     EndDrawing();
   }
 

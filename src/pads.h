@@ -22,6 +22,7 @@ typedef struct {
   Vector2 smooth[STICK_COUNT];
   Diag diag;
   double last_activity;
+  int led;
 } Pad;
 
 typedef struct {
@@ -64,6 +65,7 @@ static void pads_connect(Pads *ps, SDL_JoystickID id) {
   memset(pad, 0, sizeof(*pad));
   pad->id = id;
   pad->last_activity = -INFINITY;
+  pad->led = -1;
   diag_reset(&pad->diag);
   pad->joy = SDL_OpenJoystick(id);
   if (!pad->joy) {
