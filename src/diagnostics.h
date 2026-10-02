@@ -120,6 +120,7 @@ static SDL_JoystickID event_joystick(const SDL_Event *e) {
     case SDL_EVENT_JOYSTICK_BUTTON_UP: return e->jbutton.which;
     case SDL_EVENT_GAMEPAD_AXIS_MOTION: return e->gaxis.which;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN: return e->gbutton.which;
+    case SDL_EVENT_GAMEPAD_SENSOR_UPDATE: return e->gsensor.which;
     default: return 0;
   }
 }

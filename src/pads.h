@@ -78,6 +78,8 @@ static void pads_connect(Pads *ps, SDL_JoystickID id) {
     SDL_CloseJoystick(pad->joy);
     return;
   }
+  SDL_SetGamepadSensorEnabled(pad->gamepad, SDL_SENSOR_GYRO, true);
+  SDL_SetGamepadSensorEnabled(pad->gamepad, SDL_SENSOR_ACCEL, true);
   ps->current = ps->count++;
   TraceLog(LOG_INFO, "JOYSCAN: Connected controller %u: %s", id, SDL_GetJoystickName(pad->joy));
 }
