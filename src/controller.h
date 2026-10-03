@@ -34,6 +34,10 @@ static const char *CTRL_BUTTON_IDS[SDL_GAMEPAD_BUTTON_COUNT] = {
   [SDL_GAMEPAD_BUTTON_DPAD_RIGHT] = "DRight",
 };
 
+static bool ctrl_is_thumb(SDL_GamepadButton b) {
+  return b == SDL_GAMEPAD_BUTTON_LEFT_STICK || b == SDL_GAMEPAD_BUTTON_RIGHT_STICK;
+}
+
 static const struct {
   const char *body, *dot, *trigger;
 } CTRL_STICK_IDS[STICK_COUNT] = {
@@ -163,4 +167,61 @@ static void controller_draw_chatter(const Diag *diag, Rectangle area, float y) {
     any = true;
   }
   if (any) draw_text_centered(text, area, y, BAR_ROW_TEXT_SIZE, COLOR_WARN);
+}
+
+#define EXTRAS_HEIGHT 28
+#define EXTRAS_GAP 8
+#define EXTRAS_TEXT_SIZE 16
+#define EXTRAS_CHIP_PADDING 12
+
+static const char *EXTRA_NAMES[SDL_GAMEPAD_BUTTON_COUNT] = {
+  [SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1] = "R paddle 1",
+  [SDL_GAMEPAD_BUTTON_LEFT_PADDLE1] = "L paddle 1",
+  [SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2] = "R paddle 2",
+  [SDL_GAMEPAD_BUTTON_LEFT_PADDLE2] = "L paddle 2",
+  [SDL_GAMEPAD_BUTTON_TOUCHPAD] = "Touchpad",
+  [SDL_GAMEPAD_BUTTON_MISC1] = "Misc 1",
+  [SDL_GAMEPAD_BUTTON_MISC2] = "Misc 2",
+  [SDL_GAMEPAD_BUTTON_MISC3] = "Misc 3",
+  [SDL_GAMEPAD_BUTTON_MISC4] = "Misc 4",
+  [SDL_GAMEPAD_BUTTON_MISC5] = "Misc 5",
+  [SDL_GAMEPAD_BUTTON_MISC6] = "Misc 6",
+};
+
+static bool controller_is_extra(SDL_Gamepad *g, SDL_GamepadButton b) {
+  return !ctrl_is_thumb(b) && !ctrl.buttons[b] && SDL_GamepadHasButton(g, b);
+}
+
+static bool controller_has_extras(SDL_Gamepad *g) {
+  for (int i = 0; g && i < SDL_GAMEPAD_BUTTON_COUNT; i++) {
+    if (controller_is_extra(g, i)) return true;
+  }
+  return false;
+}
+
+static const char *extra_name(SDL_GamepadButton b) {
+  return EXTRA_NAMES[b] ? EXTRA_NAMES[b] : SDL_GetGamepadStringForButton(b);
+}
+
+static float extra_chip_width(SDL_GamepadButton b) {
+  return MeasureText(extra_name(b), EXTRAS_TEXT_SIZE) + 2 * EXTRAS_CHIP_PADDING;
+}
+
+static void controller_draw_extras(SDL_Gamepad *g, const Diag *diag, Rectangle row) {
+  float width = -EXTRAS_GAP;
+  for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; i++) {
+    if (controller_is_extra(g, i)) width += extra_chip_width(i) + EXTRAS_GAP;
+  }
+
+  float x = row.x + (row.width - width) / 2;
+  for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; i++) {
+    if (!controller_is_extra(g, i)) continue;
+    Rectangle chip = {x, row.y, extra_chip_width(i), EXTRAS_HEIGHT};
+    bool down = SDL_GetGamepadButton(g, i);
+    bool chatter = diag->buttons[i].chatter > 0;
+    if (down) DrawRectangleRounded(chip, 0.5f, 8, COLOR_PRESS);
+    DrawRectangleRoundedLinesEx(chip, 0.5f, 8, 2, chatter ? COLOR_WARN : COLOR_PRESS);
+    draw_text_centered(extra_name(i), chip, chip.y + (EXTRAS_HEIGHT - EXTRAS_TEXT_SIZE) / 2.0f, EXTRAS_TEXT_SIZE, down ? COLOR_BG : COLOR_TEXT);
+    x += chip.width + EXTRAS_GAP;
+  }
 }

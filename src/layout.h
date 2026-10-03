@@ -20,7 +20,7 @@
 #define FOOTER_HEIGHT (FOOTER_MARGIN + FOOTER_LINES * FOOTER_TEXT_SIZE)
 
 #define LAYOUT_BOXES(X) \
-  X(TAB_STRIP) X(STATUS_BAR) X(OUTPUT_BAR) X(STICK_LEFT) X(STICK_RIGHT) X(CONTROLLER) \
+  X(TAB_STRIP) X(STATUS_BAR) X(OUTPUT_BAR) X(STICK_LEFT) X(STICK_RIGHT) X(CONTROLLER) X(EXTRAS) \
   X(TOUCHPAD) X(TOUCHPAD_LABELS) X(MOTION)
 
 typedef enum {
@@ -34,6 +34,7 @@ typedef struct {
   float tab_strip_height;
   float output_bar_height;
   float stick_scale;
+  bool extras;
   bool touchpad;
   bool motion;
 } LayoutPlan;
@@ -51,6 +52,9 @@ static LayoutPlan layout_plan(int w, int h, const Pads *ps) {
 
   float width = w - 2 * LAYOUT_PADDING;
   float height = h - plan.tab_strip_height - STATUS_BAR_HEIGHT - plan.output_bar_height - FOOTER_HEIGHT - 2 * LAYOUT_PADDING;
+
+  plan.extras = controller_has_extras(pad->gamepad);
+  if (plan.extras) height -= EXTRAS_HEIGHT + LAYOUT_PADDING;
 
   plan.motion = gamepad_has_motion(pad->gamepad) && MOTION_WIDTH <= width;
   float touchpad_width = TOUCHPAD_MAX_WIDTH + (plan.motion ? SENSOR_PANEL_GAP + MOTION_WIDTH : 0);
@@ -104,6 +108,7 @@ static Layout layout_compute(int w, int h, LayoutPlan plan) {
   r = (Rectangle){r.x + LAYOUT_PADDING, r.y + LAYOUT_PADDING, r.width - 2 * LAYOUT_PADDING, r.height - 2 * LAYOUT_PADDING};
 
   if (plan.touchpad || plan.motion) layout_sensors(&l, cut_bottom(&r, SENSOR_PANEL_HEIGHT, LAYOUT_PADDING), plan);
+  if (plan.extras) l.box[BOX_EXTRAS] = cut_bottom(&r, EXTRAS_HEIGHT, LAYOUT_PADDING);
 
   float stick_width = STICK_PANEL_WIDTH * plan.stick_scale;
   float sticks_width = plan.stick_scale > 0 ? 2 * (stick_width + LAYOUT_PADDING) : 0;
