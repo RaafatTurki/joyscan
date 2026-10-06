@@ -4,6 +4,7 @@
 #include "controller.h"
 #include "output_bar.h"
 #include "pads.h"
+#include "raw_panel.h"
 #include "sensor_panel.h"
 #include "stick_panel.h"
 #include "status_bar.h"
@@ -21,7 +22,7 @@
 
 #define LAYOUT_BOXES(X) \
   X(TAB_STRIP) X(STATUS_BAR) X(OUTPUT_BAR) X(STICK_LEFT) X(STICK_RIGHT) X(CONTROLLER) X(EXTRAS) \
-  X(TOUCHPAD) X(TOUCHPAD_LABELS) X(MOTION)
+  X(TOUCHPAD) X(TOUCHPAD_LABELS) X(MOTION) X(RAW)
 
 typedef enum {
 #define X(name) BOX_##name,
@@ -33,6 +34,7 @@ typedef enum {
 typedef struct {
   float tab_strip_height;
   float output_bar_height;
+  bool raw;
   float stick_scale;
   bool extras;
   bool touchpad;
@@ -43,12 +45,14 @@ typedef struct {
   Rectangle box[BOX_COUNT];
 } Layout;
 
-static LayoutPlan layout_plan(int w, int h, const Pads *ps) {
+static LayoutPlan layout_plan(int w, int h, const Pads *ps, bool raw_view) {
   const Pad *pad = &ps->pad[ps->current];
   LayoutPlan plan = {
     .tab_strip_height = tab_strip_height(ps),
     .output_bar_height = output_bar_height(pad),
+    .raw = raw_view || !pad->gamepad,
   };
+  if (plan.raw) return plan;
 
   float width = w - 2 * LAYOUT_PADDING;
   float height = h - plan.tab_strip_height - STATUS_BAR_HEIGHT - plan.output_bar_height - FOOTER_HEIGHT - 2 * LAYOUT_PADDING;
@@ -107,6 +111,10 @@ static Layout layout_compute(int w, int h, LayoutPlan plan) {
   l.box[BOX_OUTPUT_BAR] = cut_top(&r, plan.output_bar_height);
   r = (Rectangle){r.x + LAYOUT_PADDING, r.y + LAYOUT_PADDING, r.width - 2 * LAYOUT_PADDING, r.height - 2 * LAYOUT_PADDING};
 
+  if (plan.raw) {
+    l.box[BOX_RAW] = center_in(r, fminf(r.width, RAW_MAX_WIDTH), r.height);
+    return l;
+  }
   if (plan.touchpad || plan.motion) layout_sensors(&l, cut_bottom(&r, SENSOR_PANEL_HEIGHT, LAYOUT_PADDING), plan);
   if (plan.extras) l.box[BOX_EXTRAS] = cut_bottom(&r, EXTRAS_HEIGHT, LAYOUT_PADDING);
 

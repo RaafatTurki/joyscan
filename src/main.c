@@ -12,11 +12,14 @@
 #include "layout.h"
 #include "output_bar.h"
 #include "pads.h"
+#include "raw_panel.h"
 #include "sensor_panel.h"
 #include "status_bar.h"
 #include "stick_panel.h"
 #include "tab_strip.h"
 #include "ui.h"
+
+static bool raw_view = false;
 
 static const char *CREDITS[FOOTER_LINES] = {"raafat.turki@protonmail.com", "muhammedturki@protonmail.com"};
 
@@ -25,6 +28,7 @@ static const char *CREDITS[FOOTER_LINES] = {"raafat.turki@protonmail.com", "muha
 static const char *HINTS[] = {
   "Up/Down: switch controller",
   "1-8: jump to controller",
+  "V: raw view",
   "R: reset measurements",
   "Q: quit",
 };
@@ -57,17 +61,21 @@ static void draw_no_controller(int w, int h) {
 
 static void draw_current_pad(Pads *pads, OutputBar *output_bar, int w, int h) {
   Pad *pad = &pads->pad[pads->current];
-  LayoutPlan plan = layout_plan(w, h, pads);
+  LayoutPlan plan = layout_plan(w, h, pads, raw_view);
   Layout layout = layout_compute(w, h, plan);
 
-  if (plan.stick_scale > 0) {
-    for (int i = 0; i < STICK_COUNT; i++) stick_panel_draw(pad, i, layout.box[BOX_STICK_LEFT + i]);
+  if (plan.raw) {
+    raw_panel_draw(pad, layout.box[BOX_RAW]);
+  } else {
+    if (plan.stick_scale > 0) {
+      for (int i = 0; i < STICK_COUNT; i++) stick_panel_draw(pad, i, layout.box[BOX_STICK_LEFT + i]);
+    }
+    Rectangle ctrl_box = layout.box[BOX_CONTROLLER];
+    controller_draw(pad->gamepad, pad->smooth, &pad->diag, ctrl_box, 1);
+    controller_draw_chatter(&pad->diag, ctrl_box, ctrl_box.y + ctrl_box.height - BAR_ROW_TEXT_SIZE);
+    if (plan.extras) controller_draw_extras(pad->gamepad, &pad->diag, layout.box[BOX_EXTRAS]);
+    sensor_panel_draw(pad->gamepad, layout.box[BOX_TOUCHPAD], layout.box[BOX_TOUCHPAD_LABELS], layout.box[BOX_MOTION]);
   }
-  Rectangle ctrl_box = layout.box[BOX_CONTROLLER];
-  controller_draw(pad->gamepad, pad->smooth, &pad->diag, ctrl_box, 1);
-  controller_draw_chatter(&pad->diag, ctrl_box, ctrl_box.y + ctrl_box.height - BAR_ROW_TEXT_SIZE);
-  if (plan.extras) controller_draw_extras(pad->gamepad, &pad->diag, layout.box[BOX_EXTRAS]);
-  sensor_panel_draw(pad->gamepad, layout.box[BOX_TOUCHPAD], layout.box[BOX_TOUCHPAD_LABELS], layout.box[BOX_MOTION]);
   status_bar_draw(pad, layout.box[BOX_STATUS_BAR]);
   if (plan.output_bar_height > 0) output_bar_draw(output_bar, pad, layout.box[BOX_OUTPUT_BAR]);
   if (plan.tab_strip_height > 0) tab_strip_draw(pads, layout.box[BOX_TAB_STRIP]);
@@ -75,6 +83,7 @@ static void draw_current_pad(Pads *pads, OutputBar *output_bar, int w, int h) {
 
 static void draw_app(Pads *pads, OutputBar *output_bar) {
   pads_handle_keys(pads);
+  if (IsKeyPressed(KEY_V)) raw_view = !raw_view;
 
   int w = GetScreenWidth();
   int h = GetScreenHeight();

@@ -8,6 +8,8 @@
 #include "input.h"
 #include "stick_trace.h"
 
+#define RAW_AXES_MAX 32
+#define RAW_BUTTONS_MAX 64
 #define CHATTER_NS 40000
 #define RATE_WINDOW_SECONDS 1.0
 #define REST_SAMPLES 30
@@ -44,13 +46,16 @@ typedef struct {
   float trace[STICK_COUNT][STICK_TRACE_BINS];
   StickRest rest[STICK_COUNT];
   AxisRange axes[SDL_GAMEPAD_AXIS_COUNT];
+  AxisRange raw_axes[RAW_AXES_MAX];
   ButtonLog buttons[SDL_GAMEPAD_BUTTON_COUNT];
+  ButtonLog raw_buttons[RAW_BUTTONS_MAX];
   RateMeter rate;
 } Diag;
 
 static void diag_reset(Diag *d) {
   memset(d, 0, sizeof(*d));
   for (int i = 0; i < SDL_GAMEPAD_AXIS_COUNT; i++) d->axes[i] = (AxisRange){INFINITY, -INFINITY};
+  for (int i = 0; i < RAW_AXES_MAX; i++) d->raw_axes[i] = (AxisRange){INFINITY, -INFINITY};
   d->rate.window_start = GetTime();
 }
 
@@ -128,6 +133,12 @@ static SDL_JoystickID event_joystick(const SDL_Event *e) {
 static void diag_handle_event(Diag *d, const SDL_Event *e) {
   rate_count(&d->rate);
   switch (e->type) {
+    case SDL_EVENT_JOYSTICK_AXIS_MOTION:
+      if (e->jaxis.axis < RAW_AXES_MAX) axis_range_add(&d->raw_axes[e->jaxis.axis], e->jaxis.value);
+      break;
+    case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
+      if (e->jbutton.button < RAW_BUTTONS_MAX) button_log_press(&d->raw_buttons[e->jbutton.button], e->common.timestamp);
+      break;
     case SDL_EVENT_GAMEPAD_AXIS_MOTION:
       if (e->gaxis.axis < SDL_GAMEPAD_AXIS_COUNT) axis_range_add(&d->axes[e->gaxis.axis], e->gaxis.value);
       break;

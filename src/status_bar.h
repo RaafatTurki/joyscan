@@ -66,8 +66,9 @@ static void status_bar_draw(const Pad *pad, Rectangle bounds) {
   if (power_state_name(power)) x = draw_battery(power, percent, x, center_y, text_size);
 
   char ids[64];
-  snprintf(ids, sizeof(ids), "%04x:%04x  %s layout", SDL_GetJoystickVendor(pad->joy), SDL_GetJoystickProduct(pad->joy),
-           SDL_GetGamepadStringForType(SDL_GetGamepadType(pad->gamepad)));
+  const char *layout = pad->gamepad ? SDL_GetGamepadStringForType(SDL_GetGamepadType(pad->gamepad)) : NULL;
+  snprintf(ids, sizeof(ids), "%04x:%04x  %s%s", SDL_GetJoystickVendor(pad->joy), SDL_GetJoystickProduct(pad->joy),
+           layout ? layout : "no mapping", layout ? " layout" : "");
   float right = bounds.x + bounds.width - STATUS_PADDING;
   if (right - MeasureText(ids, text_size) >= x) draw_text_right(ids, right, text_y, text_size, COLOR_MUTED);
 

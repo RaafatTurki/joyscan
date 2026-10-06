@@ -40,7 +40,8 @@ static void pads_init(Pads *ps) {
 }
 
 static void pad_close(Pad *pad) {
-  SDL_CloseGamepad(pad->gamepad);
+  if (pad->gamepad) SDL_CloseGamepad(pad->gamepad);
+  else SDL_CloseJoystick(pad->joy);
 }
 
 static void pads_deinit(Pads *ps) {
@@ -56,7 +57,7 @@ static Pad *pads_find(Pads *ps, SDL_JoystickID id) {
 }
 
 static void pads_connect(Pads *ps, SDL_JoystickID id) {
-  if (pads_find(ps, id) || !SDL_IsGamepad(id)) return;
+  if (pads_find(ps, id)) return;
   if (ps->count == MAX_PADS) {
     TraceLog(LOG_WARNING, "JOYSCAN: Ignoring controller %u, %d are connected already", id, MAX_PADS);
     return;
@@ -72,16 +73,16 @@ static void pads_connect(Pads *ps, SDL_JoystickID id) {
     TraceLog(LOG_WARNING, "JOYSCAN: Failed to open controller %u: %s", id, SDL_GetError());
     return;
   }
-  pad->gamepad = SDL_OpenGamepad(id);
-  if (!pad->gamepad) {
-    TraceLog(LOG_WARNING, "JOYSCAN: Failed to open controller %u as a gamepad: %s", id, SDL_GetError());
-    SDL_CloseJoystick(pad->joy);
-    return;
+  if (SDL_IsGamepad(id)) {
+    pad->gamepad = SDL_OpenGamepad(id);
+    if (!pad->gamepad) TraceLog(LOG_WARNING, "JOYSCAN: Failed to open controller %u as a gamepad: %s", id, SDL_GetError());
   }
-  SDL_SetGamepadSensorEnabled(pad->gamepad, SDL_SENSOR_GYRO, true);
-  SDL_SetGamepadSensorEnabled(pad->gamepad, SDL_SENSOR_ACCEL, true);
+  if (pad->gamepad) {
+    SDL_SetGamepadSensorEnabled(pad->gamepad, SDL_SENSOR_GYRO, true);
+    SDL_SetGamepadSensorEnabled(pad->gamepad, SDL_SENSOR_ACCEL, true);
+  }
   ps->current = ps->count++;
-  TraceLog(LOG_INFO, "JOYSCAN: Connected controller %u: %s", id, SDL_GetJoystickName(pad->joy));
+  TraceLog(LOG_INFO, "JOYSCAN: Connected controller %u: %s%s", id, SDL_GetJoystickName(pad->joy), pad->gamepad ? "" : " (no gamepad mapping)");
 }
 
 static void pads_disconnect(Pads *ps, SDL_JoystickID id) {
@@ -105,7 +106,7 @@ static bool pad_has_activity(const Pad *pad) {
   for (int i = 0; i < SDL_GetNumJoystickHats(pad->joy); i++) {
     if (SDL_GetJoystickHat(pad->joy, i) != SDL_HAT_CENTERED) return true;
   }
-  for (int i = 0; i < STICK_COUNT; i++) {
+  for (int i = 0; pad->gamepad && i < STICK_COUNT; i++) {
     if (gamepad_trigger(pad->gamepad, &STICKS[i]) > TRIGGER_ACTIVITY_THRESHOLD) return true;
   }
   return false;
@@ -117,6 +118,7 @@ static bool event_is_press(const SDL_Event *e) {
 
 static void pad_update(Pad *pad, float dt, double now) {
   rate_update(&pad->diag.rate, now);
+  if (!pad->gamepad) return;
   float ease = 1 - expf(-dt / STICK_SMOOTH_SECONDS);
   for (int i = 0; i < STICK_COUNT; i++) {
     Vector2 raw = gamepad_stick(pad->gamepad, &STICKS[i]);
