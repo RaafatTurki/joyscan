@@ -69,13 +69,13 @@ static void style_pressable(SvgShape *s) {
   s->shape->strokeWidth = 3.0f;
 }
 
-static void controller_init(void) {
+static void controller_init(Color bg) {
   ctrl.svg = svg_load(CTRL_SVG_DATA, CTRL_SVG_WIDTH, CTRL_SVG_HEIGHT);
 
   for (int i = 0; i < ctrl.svg.shape_count; i++) {
     NSVGshape *shape = ctrl.svg.shapes[i].shape;
     if (shape->stroke.type != NSVG_PAINT_NONE) svg_set_stroke(&ctrl.svg.shapes[i], COLOR_OUTLINE);
-    if (strcmp(shape->id, "Outline") == 0) svg_set_fill(&ctrl.svg.shapes[i], COLOR_BG);
+    if (strcmp(shape->id, "Outline") == 0) svg_set_fill(&ctrl.svg.shapes[i], bg);
   }
   for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; i++) {
     const char *id = CTRL_BUTTON_IDS[i];

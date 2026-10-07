@@ -30,11 +30,14 @@ typedef struct {
   int count;
   int current;
   bool follow;
+  bool full;
 } Pads;
 
-static void pads_init(Pads *ps) {
+static void pads_init(Pads *ps, bool full) {
   memset(ps, 0, sizeof(*ps));
   ps->current = -1;
+  ps->full = full;
+  SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
   SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
   if (!SDL_Init(SDL_INIT_GAMEPAD)) TraceLog(LOG_FATAL, "JOYSCAN: SDL_Init failed: %s", SDL_GetError());
 }
@@ -57,7 +60,7 @@ static Pad *pads_find(Pads *ps, SDL_JoystickID id) {
 }
 
 static void pads_connect(Pads *ps, SDL_JoystickID id) {
-  if (pads_find(ps, id)) return;
+  if (pads_find(ps, id) || (!ps->full && !SDL_IsGamepad(id))) return;
   if (ps->count == MAX_PADS) {
     TraceLog(LOG_WARNING, "JOYSCAN: Ignoring controller %u, %d are connected already", id, MAX_PADS);
     return;
@@ -77,7 +80,7 @@ static void pads_connect(Pads *ps, SDL_JoystickID id) {
     pad->gamepad = SDL_OpenGamepad(id);
     if (!pad->gamepad) TraceLog(LOG_WARNING, "JOYSCAN: Failed to open controller %u as a gamepad: %s", id, SDL_GetError());
   }
-  if (pad->gamepad) {
+  if (pad->gamepad && ps->full) {
     SDL_SetGamepadSensorEnabled(pad->gamepad, SDL_SENSOR_GYRO, true);
     SDL_SetGamepadSensorEnabled(pad->gamepad, SDL_SENSOR_ACCEL, true);
   }

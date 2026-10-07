@@ -1,3 +1,5 @@
+#include <string.h>
+
 #include "raylib.h"
 
 #define RAYGUI_IMPLEMENTATION
@@ -24,6 +26,7 @@ static bool raw_view = false;
 static const char *CREDITS[FOOTER_LINES] = {"raafat.turki@protonmail.com", "muhammedturki@protonmail.com"};
 
 #define FOOTER_KEY_GAP 24
+#define OSD_WIDTH 300
 
 static const char *HINTS[] = {
   "Up/Down: switch controller",
@@ -42,6 +45,13 @@ static void draw_footer(int w, int h) {
     float y = h - FOOTER_MARGIN - (FOOTER_LINES - i) * FOOTER_TEXT_SIZE;
     draw_text_right(CREDITS[i], w - FOOTER_MARGIN, y, FOOTER_TEXT_SIZE, COLOR_TEXT);
   }
+}
+
+static void open_window(int w, int h, const char *title, unsigned int flags, int fps) {
+  SetConfigFlags(flags);
+  InitWindow(w, h, title);
+  SetTargetFPS(fps);
+  SetExitKey(KEY_Q);
 }
 
 #define NO_CONTROLLER_TEXT_HEIGHT 100
@@ -93,22 +103,39 @@ static void draw_app(Pads *pads, OutputBar *output_bar) {
   draw_footer(w, h);
 }
 
-static int run(void) {
-  SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT);
-  InitWindow(1280, 800, "JoyScan");
-  SetTargetFPS(60);
-  SetExitKey(KEY_Q);
+static void draw_osd(const Pads *pads) {
+  ClearBackground(BLANK);
+  if (pads->current < 0) return;
+  const Pad *pad = &pads->pad[pads->current];
+  controller_draw(pad->gamepad, pad->smooth, NULL, (Rectangle){0, 0, (float)GetScreenWidth(), (float)GetScreenHeight()}, 1);
+}
+
+static void open_osd_window(void) {
+  int w = OSD_WIDTH;
+  int h = (int)(w * ((float)CTRL_SVG_HEIGHT / CTRL_SVG_WIDTH));
+  open_window(w, h, "joyscan-osd",
+              FLAG_WINDOW_UNDECORATED | FLAG_WINDOW_TRANSPARENT | FLAG_WINDOW_TOPMOST |
+              FLAG_WINDOW_MOUSE_PASSTHROUGH | FLAG_WINDOW_ALWAYS_RUN,
+              120);
+  int monitor = GetCurrentMonitor();
+  SetWindowPosition(GetMonitorWidth(monitor) - w, GetMonitorHeight(monitor) - h);
+}
+
+static int run(bool osd) {
+  if (osd) open_osd_window();
+  else open_window(1280, 800, "JoyScan", FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT, 60);
   ui_apply_theme();
-  controller_init();
+  controller_init(osd ? BLANK : COLOR_BG);
 
   Pads pads;
-  pads_init(&pads);
+  pads_init(&pads, !osd);
   OutputBar output_bar = {0};
 
   while (!WindowShouldClose()) {
     pads_update(&pads);
     BeginDrawing();
-    draw_app(&pads, &output_bar);
+    if (osd) draw_osd(&pads);
+    else draw_app(&pads, &output_bar);
     EndDrawing();
   }
 
@@ -118,6 +145,7 @@ static int run(void) {
   return 0;
 }
 
-int main(void) {
-  return run();
+int main(int argc, char *argv[]) {
+  bool osd = argc > 1 && strcmp(argv[1], "--osd") == 0;
+  return run(osd);
 }
