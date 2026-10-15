@@ -37,6 +37,7 @@ typedef struct {
 } StickRest;
 
 typedef struct {
+  Uint64 last_timestamp;
   int reports;
   double window_start;
   float hz;
@@ -104,7 +105,9 @@ static void stick_rest_add(StickRest *s, Vector2 pos) {
   s->max_radius = fmaxf(s->max_radius, radius);
 }
 
-static void rate_count(RateMeter *r) {
+static void rate_count(RateMeter *r, Uint64 timestamp) {
+  if (timestamp == r->last_timestamp) return;
+  r->last_timestamp = timestamp;
   r->reports++;
 }
 
@@ -124,14 +127,18 @@ static SDL_JoystickID event_joystick(const SDL_Event *e) {
     case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
     case SDL_EVENT_JOYSTICK_BUTTON_UP: return e->jbutton.which;
     case SDL_EVENT_GAMEPAD_AXIS_MOTION: return e->gaxis.which;
-    case SDL_EVENT_GAMEPAD_BUTTON_DOWN: return e->gbutton.which;
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+    case SDL_EVENT_GAMEPAD_BUTTON_UP: return e->gbutton.which;
+    case SDL_EVENT_GAMEPAD_TOUCHPAD_DOWN:
+    case SDL_EVENT_GAMEPAD_TOUCHPAD_MOTION:
+    case SDL_EVENT_GAMEPAD_TOUCHPAD_UP: return e->gtouchpad.which;
     case SDL_EVENT_GAMEPAD_SENSOR_UPDATE: return e->gsensor.which;
     default: return 0;
   }
 }
 
 static void diag_handle_event(Diag *d, const SDL_Event *e) {
-  rate_count(&d->rate);
+  rate_count(&d->rate, e->common.timestamp);
   switch (e->type) {
     case SDL_EVENT_JOYSTICK_AXIS_MOTION:
       if (e->jaxis.axis < RAW_AXES_MAX) axis_range_add(&d->raw_axes[e->jaxis.axis], e->jaxis.value);
