@@ -31,6 +31,12 @@ typedef enum {
   BOX_COUNT
 } Box;
 
+static const char *BOX_NAMES[BOX_COUNT] = {
+#define X(name) #name,
+  LAYOUT_BOXES(X)
+#undef X
+};
+
 typedef struct {
   float tab_strip_height;
   float output_bar_height;

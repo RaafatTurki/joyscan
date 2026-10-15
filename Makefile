@@ -50,6 +50,6 @@ run: compile
 	stdbuf -oL ./$(NAME)
 
 debug: compile
-	stdbuf -oL ./$(NAME) | grep -E $(FILTER)
+	stdbuf -oL ./$(NAME) --debug | grep -E $(FILTER)
 
 -include $(OBJ)/main.d

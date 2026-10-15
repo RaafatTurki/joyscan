@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <string.h>
 
 #include "raylib.h"
@@ -21,6 +22,7 @@
 #include "tab_strip.h"
 #include "ui.h"
 
+static bool debug_mode = false;
 static bool raw_view = false;
 
 static const char *CREDITS[FOOTER_LINES] = {"raafat.turki@protonmail.com", "muhammedturki@protonmail.com"};
@@ -28,18 +30,21 @@ static const char *CREDITS[FOOTER_LINES] = {"raafat.turki@protonmail.com", "muha
 #define FOOTER_KEY_GAP 24
 #define OSD_WIDTH 300
 
-static const char *HINTS[] = {
-  "Up/Down: switch controller",
-  "1-8: jump to controller",
-  "V: raw view",
-  "R: reset measurements",
-  "Q: quit",
+static const struct {
+  const char *key, *hint, *help;
+} KEYS[] = {
+  {"Up/Down", "switch controller", "Cycle between connected controllers"},
+  {"1-8", "jump to controller", "Jump to controller N"},
+  {"V", "raw view", "Toggle the raw view (every axis, button and hat, unmapped)"},
+  {"R", "reset measurements", "Reset measurements: traces, drift, travel, chatter"},
+  {"Q", "quit", "Quit"},
 };
 
 static void draw_footer(int w, int h) {
   float x = FOOTER_MARGIN;
-  for (int i = 0; i < ARRAY_LEN(HINTS); i++) {
-    x = draw_text_run(HINTS[i], x, h - FOOTER_MARGIN - FOOTER_TEXT_SIZE, FOOTER_TEXT_SIZE, COLOR_MUTED, FOOTER_KEY_GAP);
+  for (int i = 0; i < ARRAY_LEN(KEYS); i++) {
+    const char *hint = TextFormat("%s: %s", KEYS[i].key, KEYS[i].hint);
+    x = draw_text_run(hint, x, h - FOOTER_MARGIN - FOOTER_TEXT_SIZE, FOOTER_TEXT_SIZE, COLOR_MUTED, FOOTER_KEY_GAP);
   }
   for (int i = 0; i < FOOTER_LINES; i++) {
     float y = h - FOOTER_MARGIN - (FOOTER_LINES - i) * FOOTER_TEXT_SIZE;
@@ -52,6 +57,16 @@ static void open_window(int w, int h, const char *title, unsigned int flags, int
   InitWindow(w, h, title);
   SetTargetFPS(fps);
   SetExitKey(KEY_Q);
+}
+
+static void draw_debug_layout(const Layout *layout) {
+  bool print = IsKeyPressed(KEY_P);
+  for (int i = 0; i < BOX_COUNT; i++) {
+    Rectangle r = layout->box[i];
+    if (r.width <= 0) continue;
+    DrawRectangleLinesEx(r, 2, RED);
+    if (print) printf("%s: %.1f %.1f %.1f %.1f\n", BOX_NAMES[i], r.x, r.y, r.width, r.height);
+  }
 }
 
 #define NO_CONTROLLER_TEXT_HEIGHT 100
@@ -89,6 +104,7 @@ static void draw_current_pad(Pads *pads, OutputBar *output_bar, int w, int h) {
   status_bar_draw(pad, layout.box[BOX_STATUS_BAR]);
   if (plan.output_bar_height > 0) output_bar_draw(output_bar, pad, layout.box[BOX_OUTPUT_BAR]);
   if (plan.tab_strip_height > 0) tab_strip_draw(pads, layout.box[BOX_TAB_STRIP]);
+  if (debug_mode) draw_debug_layout(&layout);
 }
 
 static void draw_app(Pads *pads, OutputBar *output_bar) {
@@ -145,7 +161,37 @@ static int run(bool osd) {
   return 0;
 }
 
+static void print_usage(FILE *out, const char *prog) {
+  fprintf(out,
+    "Usage: %s [options]\n"
+    "\n"
+    "Visualize controller buttons, sticks, triggers and sensors in real time.\n"
+    "\n"
+    "Options:\n"
+    "  --osd       Show a small transparent, always-on-top, click-through overlay\n"
+    "              of the controller in the bottom-right corner (for streaming)\n"
+    "  --debug     Outline layout boxes (press P to print them) and enable DEBUG logs\n"
+    "  -h, --help  Show this help and exit\n"
+    "\n"
+    "Keys:\n",
+    prog);
+  for (int i = 0; i < ARRAY_LEN(KEYS); i++) fprintf(out, "  %-11s %s\n", KEYS[i].key, KEYS[i].help);
+}
+
 int main(int argc, char *argv[]) {
-  bool osd = argc > 1 && strcmp(argv[1], "--osd") == 0;
+  bool osd = false;
+  for (int i = 1; i < argc; i++) {
+    if (strcmp(argv[i], "--osd") == 0) osd = true;
+    else if (strcmp(argv[i], "--debug") == 0) debug_mode = true;
+    else if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
+      print_usage(stdout, argv[0]);
+      return 0;
+    } else {
+      fprintf(stderr, "%s: unknown option '%s'\n\n", argv[0], argv[i]);
+      print_usage(stderr, argv[0]);
+      return 2;
+    }
+  }
+  if (debug_mode) SetTraceLogLevel(LOG_DEBUG);
   return run(osd);
 }
