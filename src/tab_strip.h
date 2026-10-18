@@ -45,7 +45,7 @@ static void tab_strip_draw(Pads *ps, Rectangle bounds) {
   GuiToggle(follow_bounds, "Follow", &ps->follow);
 
   float tabs_width = follow_bounds.x - bounds.x - TAB_GAP * (ps->count + 1);
-  float max_tab_width = fminf(TAB_MAX_WIDTH, tabs_width / ps->count);
+  float max_tab_width = fmaxf(fminf(TAB_MAX_WIDTH, tabs_width / ps->count), 0);
   int max_text_width = (int)max_tab_width - 2 * TAB_DOT_SPACE - TAB_TEXT_PADDING;
 
   float x = bounds.x + TAB_GAP;
@@ -55,7 +55,7 @@ static void tab_strip_draw(Pads *ps, Rectangle bounds) {
     snprintf(full, sizeof(full), "%d %s", i + 1, SDL_GetJoystickName(ps->pad[i].joy));
     const char *label = fit_text(full, max_text_width, buf, sizeof(buf));
 
-    float width = GuiGetTextWidth(label) + 2 * TAB_DOT_SPACE + TAB_TEXT_PADDING;
+    float width = fminf(GuiGetTextWidth(label) + 2 * TAB_DOT_SPACE + TAB_TEXT_PADDING, max_tab_width);
     Rectangle tab = {x, tab_y, width, TAB_HEIGHT};
 
     bool selected = i == ps->current;
