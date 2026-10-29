@@ -17,7 +17,7 @@ static void stick_trace_add(float trace[STICK_TRACE_BINS], float x, float y) {
 
   float angle = atan2f(y, x);
   if (angle < 0) angle += STICK_TRACE_TAU;
-  int bin = (int)(angle / STICK_TRACE_TAU * STICK_TRACE_BINS);
+  int bin = (int)(angle / STICK_TRACE_TAU * STICK_TRACE_BINS) % STICK_TRACE_BINS;
   if (radius > trace[bin]) trace[bin] = radius;
 }
 
