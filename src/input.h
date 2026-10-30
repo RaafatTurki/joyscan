@@ -21,7 +21,7 @@ static const Stick STICKS[STICK_COUNT] = {
 };
 
 static float axis_fraction(Sint16 value) {
-  return value / (float)SDL_JOYSTICK_AXIS_MAX;
+  return fmaxf(value / (float)SDL_JOYSTICK_AXIS_MAX, -1);
 }
 
 static Vector2 gamepad_stick(SDL_Gamepad *g, const Stick *s) {
