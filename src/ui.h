@@ -14,7 +14,7 @@
 #define COLOR_MUTED (Color){150, 160, 180, 255}
 #define COLOR_WARN (Color){235, 87, 87, 255}
 
-#define TEXT_SIZE 20
+#define BODY_TEXT_SIZE 20
 #define BAR_ROW_TEXT_SIZE 16
 #define BAR_ROW_HEIGHT 22
 #define BAR_HEIGHT 10
@@ -33,7 +33,7 @@ static void ui_apply_theme(void) {
   GuiSetStyle(DEFAULT, LINE_COLOR, ColorToInt(COLOR_OUTLINE));
   GuiSetStyle(DEFAULT, BACKGROUND_COLOR, ColorToInt(COLOR_BG));
 
-  GuiSetStyle(DEFAULT, TEXT_SIZE, TEXT_SIZE);
+  GuiSetStyle(DEFAULT, TEXT_SIZE, BODY_TEXT_SIZE);
   GuiEnableTooltip();
 }
 

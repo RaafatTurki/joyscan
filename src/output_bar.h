@@ -64,7 +64,7 @@ static int draw_led_swatches(const Pad *pad, float x, float center_y, int size) 
 }
 
 static void output_bar_draw(OutputBar *ob, Pad *pad, Rectangle bounds) {
-  int size = TEXT_SIZE;
+  int size = BODY_TEXT_SIZE;
   float center_y = bounds.y + bounds.height / 2;
   float x = bounds.x + OUTPUT_PADDING;
   bool ok = true;

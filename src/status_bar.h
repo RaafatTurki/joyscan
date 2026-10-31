@@ -49,7 +49,7 @@ static float draw_battery(SDL_PowerState state, int percent, float x, float cent
 }
 
 static void status_bar_draw(const Pad *pad, Rectangle bounds) {
-  int text_size = TEXT_SIZE;
+  int text_size = BODY_TEXT_SIZE;
   float center_y = bounds.y + bounds.height / 2;
   float text_y = center_y - text_size / 2.0f;
 

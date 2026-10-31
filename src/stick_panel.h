@@ -73,7 +73,7 @@ static void stick_panel_draw(const Pad *pad, int stick, Rectangle bounds) {
   const StickRest *rest = &pad->diag.rest[stick];
   const AxisRange *travel = &pad->diag.axes[s->trigger];
   float scale = bounds.width / STICK_PANEL_WIDTH;
-  int text_size = (int)(TEXT_SIZE * scale);
+  int text_size = (int)(BODY_TEXT_SIZE * scale);
   int small_size = (int)(STICK_SMALL_TEXT_SIZE * scale);
   float gap = STICK_GAP * scale;
   Vector2 pos = gamepad_stick(g, s);
