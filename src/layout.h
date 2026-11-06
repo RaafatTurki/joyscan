@@ -66,10 +66,12 @@ static LayoutPlan layout_plan(int w, int h, const Pads *ps, bool raw_view) {
   plan.extras = controller_has_extras(pad->gamepad);
   if (plan.extras) height -= EXTRAS_HEIGHT + LAYOUT_PADDING;
 
-  plan.motion = gamepad_has_motion(pad->gamepad) && MOTION_WIDTH <= width;
-  float touchpad_width = TOUCHPAD_MAX_WIDTH + (plan.motion ? SENSOR_PANEL_GAP + MOTION_WIDTH : 0);
-  plan.touchpad = gamepad_has_touchpad(pad->gamepad) && touchpad_width <= width;
-  if (plan.touchpad || plan.motion) height -= SENSOR_PANEL_HEIGHT + LAYOUT_PADDING;
+  if (height - SENSOR_PANEL_HEIGHT - LAYOUT_PADDING >= CTRL_MIN_HEIGHT) {
+    plan.motion = gamepad_has_motion(pad->gamepad) && MOTION_WIDTH <= width;
+    float touchpad_width = TOUCHPAD_MAX_WIDTH + (plan.motion ? SENSOR_PANEL_GAP + MOTION_WIDTH : 0);
+    plan.touchpad = gamepad_has_touchpad(pad->gamepad) && touchpad_width <= width;
+    if (plan.touchpad || plan.motion) height -= SENSOR_PANEL_HEIGHT + LAYOUT_PADDING;
+  }
 
   float by_width = (width - STICK_PANEL_MIN_CTRL_WIDTH - 2 * LAYOUT_PADDING) / (2 * STICK_PANEL_WIDTH);
   float scale = fminf(1.0f, fminf(height / STICK_PANEL_HEIGHT, by_width));

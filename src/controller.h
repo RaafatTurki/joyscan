@@ -11,6 +11,7 @@
 
 #define CTRL_SVG_WIDTH 550
 #define CTRL_SVG_HEIGHT 503
+#define CTRL_MIN_HEIGHT 230
 #define CTRL_STICK_SLIDE 9.5f
 
 static char CTRL_SVG_DATA[] = {
