@@ -53,7 +53,7 @@ static void status_bar_draw(const Pad *pad, Rectangle bounds) {
   float center_y = bounds.y + bounds.height / 2;
   float text_y = center_y - text_size / 2.0f;
 
-  float x = draw_text_run(SDL_GetJoystickName(pad->joy), bounds.x + STATUS_PADDING, text_y, text_size, COLOR_TEXT, STATUS_SEGMENT_GAP);
+  float x = draw_text_run(pad_name(pad), bounds.x + STATUS_PADDING, text_y, text_size, COLOR_TEXT, STATUS_SEGMENT_GAP);
   const char *connection = connection_name(SDL_GetJoystickConnectionState(pad->joy));
   if (connection) x = draw_text_run(connection, x, text_y, text_size, COLOR_MUTED, STATUS_SEGMENT_GAP);
   if (pad->diag.rate.hz > 0) {

@@ -42,6 +42,11 @@ static void pads_init(Pads *ps, bool full) {
   if (!SDL_Init(SDL_INIT_GAMEPAD)) TraceLog(LOG_FATAL, "JOYSCAN: SDL_Init failed: %s", SDL_GetError());
 }
 
+static const char *pad_name(const Pad *pad) {
+  const char *name = SDL_GetJoystickName(pad->joy);
+  return name ? name : "Unknown controller";
+}
+
 static void pad_close(Pad *pad) {
   if (pad->gamepad) SDL_CloseGamepad(pad->gamepad);
   else SDL_CloseJoystick(pad->joy);
@@ -85,7 +90,7 @@ static void pads_connect(Pads *ps, SDL_JoystickID id) {
     SDL_SetGamepadSensorEnabled(pad->gamepad, SDL_SENSOR_ACCEL, true);
   }
   ps->current = ps->count++;
-  TraceLog(LOG_INFO, "JOYSCAN: Connected controller %u: %s%s", id, SDL_GetJoystickName(pad->joy), pad->gamepad ? "" : " (no gamepad mapping)");
+  TraceLog(LOG_INFO, "JOYSCAN: Connected controller %u: %s%s", id, pad_name(pad), pad->gamepad ? "" : " (no gamepad mapping)");
 }
 
 static void pads_disconnect(Pads *ps, SDL_JoystickID id) {

@@ -52,7 +52,7 @@ static void tab_strip_draw(Pads *ps, Rectangle bounds) {
   for (int i = 0; i < ps->count; i++) {
     char full[128];
     char buf[128];
-    snprintf(full, sizeof(full), "%d %s", i + 1, SDL_GetJoystickName(ps->pad[i].joy));
+    snprintf(full, sizeof(full), "%d %s", i + 1, pad_name(&ps->pad[i]));
     const char *label = fit_text(full, max_text_width, buf, sizeof(buf));
 
     float width = fminf(GuiGetTextWidth(label) + 2 * TAB_DOT_SPACE + TAB_TEXT_PADDING, max_tab_width);
