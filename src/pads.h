@@ -160,7 +160,7 @@ static void pads_update(Pads *ps) {
     if (pad_has_activity(&ps->pad[i])) ps->pad[i].last_activity = now;
   }
 
-  if (!ps->follow) return;
+  if (!ps->follow || ps->current < 0 || pad_active_since(&ps->pad[ps->current], now)) return;
   for (int i = 0; i < ps->count; i++) {
     if (pad_active_since(&ps->pad[i], now)) ps->current = i;
   }
