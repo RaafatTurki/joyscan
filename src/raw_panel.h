@@ -16,12 +16,22 @@
 #define RAW_CELL_SIZE 40
 #define RAW_CELL_GAP 8
 #define RAW_HAT_SIZE 54
+#define RAW_SCROLL_STEP 60
+#define RAW_SCROLLBAR_GAP 8
+#define RAW_SCROLLBAR_WIDTH 4
+
+static float raw_scroll;
 
 static float draw_raw_title(const char *title, int count, Rectangle bounds, float y) {
   char text[32];
   snprintf(text, sizeof(text), "%s (%d)", title, count);
   DrawText(text, (int)bounds.x, (int)y, BAR_ROW_TEXT_SIZE, COLOR_MUTED);
   return y + BAR_ROW_HEIGHT + RAW_CELL_GAP;
+}
+
+static Rectangle raw_grid_cell(Rectangle bounds, float y, int i, float size, float gap) {
+  int per_row = SDL_max((int)((bounds.width + gap) / (size + gap)), 1);
+  return (Rectangle){bounds.x + (i % per_row) * (size + gap), y + (i / per_row) * (size + gap), size, size};
 }
 
 static const ButtonLog *raw_button_log(const Diag *d, int button) {
@@ -49,9 +59,9 @@ static float draw_raw_axes(SDL_Joystick *j, const Diag *d, int count, Rectangle 
 
 static float draw_raw_buttons(SDL_Joystick *j, const Diag *d, int count, Rectangle bounds, float y) {
   y = draw_raw_title("Buttons", count, bounds, y);
-  int per_row = SDL_max((int)((bounds.width + RAW_CELL_GAP) / (RAW_CELL_SIZE + RAW_CELL_GAP)), 1);
+  Rectangle cell = {0};
   for (int i = 0; i < count; i++) {
-    Rectangle cell = {bounds.x + (i % per_row) * (RAW_CELL_SIZE + RAW_CELL_GAP), y + (i / per_row) * (RAW_CELL_SIZE + RAW_CELL_GAP), RAW_CELL_SIZE, RAW_CELL_SIZE};
+    cell = raw_grid_cell(bounds, y, i, RAW_CELL_SIZE, RAW_CELL_GAP);
     bool down = SDL_GetJoystickButton(j, i);
     const ButtonLog *log = raw_button_log(d, i);
     bool chatter = log && log->chatter > 0;
@@ -62,8 +72,7 @@ static float draw_raw_buttons(SDL_Joystick *j, const Diag *d, int count, Rectang
     snprintf(label, sizeof(label), "%d", i);
     draw_text_centered(label, cell, cell.y + (RAW_CELL_SIZE - BAR_ROW_TEXT_SIZE) / 2.0f, BAR_ROW_TEXT_SIZE, down ? COLOR_BG : COLOR_TEXT);
   }
-  int rows = (count + per_row - 1) / per_row;
-  return y + rows * (RAW_CELL_SIZE + RAW_CELL_GAP) - RAW_CELL_GAP + RAW_SECTION_GAP;
+  return cell.y + cell.height + RAW_SECTION_GAP;
 }
 
 static float draw_raw_hats(SDL_Joystick *j, int count, Rectangle bounds, float y) {
@@ -72,8 +81,9 @@ static float draw_raw_hats(SDL_Joystick *j, int count, Rectangle bounds, float y
 
   y = draw_raw_title("Hats", count, bounds, y);
   float third = RAW_HAT_SIZE / 3.0f;
+  Rectangle cell = {0};
   for (int i = 0; i < count; i++) {
-    Rectangle cell = {bounds.x + i * (RAW_HAT_SIZE + RAW_COLUMN_GAP), y, RAW_HAT_SIZE, RAW_HAT_SIZE};
+    cell = raw_grid_cell(bounds, y, i, RAW_HAT_SIZE, RAW_COLUMN_GAP);
     Uint8 hat = SDL_GetJoystickHat(j, i);
     for (int d = 0; d < ARRAY_LEN(DIRECTIONS); d++) {
       Rectangle arm = {cell.x + ARMS[d].x * third, cell.y + ARMS[d].y * third, third, third};
@@ -81,7 +91,13 @@ static float draw_raw_hats(SDL_Joystick *j, int count, Rectangle bounds, float y
       DrawRectangleLinesEx(arm, 1, COLOR_OUTLINE);
     }
   }
-  return y + RAW_HAT_SIZE + RAW_SECTION_GAP;
+  return cell.y + cell.height + RAW_SECTION_GAP;
+}
+
+static void draw_raw_scrollbar(Rectangle bounds, float scroll, float overflow) {
+  float height = bounds.height * bounds.height / (bounds.height + overflow);
+  float y = bounds.y + (bounds.height - height) * scroll / overflow;
+  DrawRectangleRec((Rectangle){bounds.x + bounds.width + RAW_SCROLLBAR_GAP, y, RAW_SCROLLBAR_WIDTH, height}, COLOR_OUTLINE);
 }
 
 static void raw_panel_draw(const Pad *pad, Rectangle bounds) {
@@ -90,9 +106,16 @@ static void raw_panel_draw(const Pad *pad, Rectangle bounds) {
   int buttons = SDL_GetNumJoystickButtons(j);
   int hats = SDL_GetNumJoystickHats(j);
 
-  float y = bounds.y;
+  BeginScissorMode((int)bounds.x, (int)bounds.y, (int)bounds.width, (int)bounds.height);
+  float top = bounds.y - raw_scroll;
+  float y = top;
   if (axes > 0) y = draw_raw_axes(j, &pad->diag, axes, bounds, y);
   if (buttons > 0) y = draw_raw_buttons(j, &pad->diag, buttons, bounds, y);
   if (hats > 0) y = draw_raw_hats(j, hats, bounds, y);
   if (axes <= 0 && buttons <= 0 && hats <= 0) DrawText("The device reports no inputs", (int)bounds.x, (int)y, BAR_ROW_TEXT_SIZE, COLOR_MUTED);
+  EndScissorMode();
+
+  float overflow = fmaxf(y - RAW_SECTION_GAP - top - bounds.height, 0);
+  raw_scroll = SDL_clamp(raw_scroll - GetMouseWheelMove() * RAW_SCROLL_STEP, 0, overflow);
+  if (overflow > 0) draw_raw_scrollbar(bounds, raw_scroll, overflow);
 }
