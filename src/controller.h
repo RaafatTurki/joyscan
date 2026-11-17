@@ -46,11 +46,14 @@ static const struct {
   {"RightStick", "RStickDot", "R2"},
 };
 
+#define CTRL_TRIGGER_LEVELS 64
+#define CTRL_SUBPIXELS 4
+
 typedef struct {
   bool press[SDL_GAMEPAD_BUTTON_COUNT];
   bool chatter[SDL_GAMEPAD_BUTTON_COUNT];
-  float trigger[STICK_COUNT];
-  Vector2 stick[STICK_COUNT];
+  int trigger_level[STICK_COUNT];
+  int stick_subpx[STICK_COUNT][2];
 } CtrlFrame;
 
 static struct {
@@ -121,12 +124,13 @@ static void controller_rasterize(const CtrlFrame *f) {
   for (int i = 0; i < STICK_COUNT; i++) {
     SDL_GamepadButton thumb = STICKS[i].thumb;
     SvgShape *body = ctrl.sticks[i].body, *dot = ctrl.sticks[i].dot;
-    if (f->trigger[i] > 0) svg_set_fill(ctrl.sticks[i].trigger, Fade(COLOR_PRESS, f->trigger[i]));
-    float dx = f->stick[i].x * CTRL_STICK_SLIDE;
-    float dy = f->stick[i].y * CTRL_STICK_SLIDE;
+    float trigger = (float)f->trigger_level[i] / CTRL_TRIGGER_LEVELS;
+    if (trigger > 0) svg_set_fill(ctrl.sticks[i].trigger, Fade(COLOR_PRESS, trigger));
+    float dx = (float)f->stick_subpx[i][0] / CTRL_SUBPIXELS;
+    float dy = (float)f->stick_subpx[i][1] / CTRL_SUBPIXELS;
     svg_translate(body, dx, dy);
     svg_translate(dot, dx, dy);
-    svg_set_fill(body, Fade(COLOR_PRESS, hypotf(f->stick[i].x, f->stick[i].y)));
+    svg_set_fill(body, Fade(COLOR_PRESS, hypotf(dx, dy) / CTRL_STICK_SLIDE));
     if (f->chatter[thumb]) svg_set_stroke(body, COLOR_WARN);
     if (f->press[thumb]) {
       svg_set_fill(dot, COLOR_PRESS);
@@ -143,8 +147,9 @@ static void controller_draw(SDL_Gamepad *g, const Vector2 smooth[STICK_COUNT], c
   memset(&f, 0, sizeof(f));
   for (int i = 0; g && i < SDL_GAMEPAD_BUTTON_COUNT; i++) f.press[i] = SDL_GetGamepadButton(g, i);
   for (int i = 0; g && i < STICK_COUNT; i++) {
-    f.trigger[i] = gamepad_trigger(g, &STICKS[i]);
-    f.stick[i] = smooth[i];
+    f.trigger_level[i] = (int)lroundf(gamepad_trigger(g, &STICKS[i]) * CTRL_TRIGGER_LEVELS);
+    f.stick_subpx[i][0] = (int)lroundf(smooth[i].x * CTRL_STICK_SLIDE * CTRL_SUBPIXELS);
+    f.stick_subpx[i][1] = (int)lroundf(smooth[i].y * CTRL_STICK_SLIDE * CTRL_SUBPIXELS);
   }
   for (int i = 0; diag && i < SDL_GAMEPAD_BUTTON_COUNT; i++) f.chatter[i] = diag->buttons[i].chatter > 0;
 
