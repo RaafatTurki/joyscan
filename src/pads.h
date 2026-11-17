@@ -132,9 +132,10 @@ static void pad_update(Pad *pad, float dt, double now) {
     Vector2 raw = gamepad_stick(pad->gamepad, &STICKS[i]);
     pad->smooth[i].x += (raw.x - pad->smooth[i].x) * ease;
     pad->smooth[i].y += (raw.y - pad->smooth[i].y) * ease;
+    pad->diag.stick[i] = raw;
     stick_rest_add(&pad->diag.rest[i], raw);
-    stick_trace_add(pad->diag.trace[i], raw.x, raw.y);
   }
+  diag_trace_sticks(&pad->diag);
 }
 
 static bool pad_active_since(const Pad *pad, double t) {

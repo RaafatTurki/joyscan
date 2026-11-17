@@ -44,6 +44,8 @@ typedef struct {
 } RateMeter;
 
 typedef struct {
+  Vector2 stick[STICK_COUNT];
+  Uint64 stick_report;
   float trace[STICK_COUNT][STICK_TRACE_BINS];
   StickRest rest[STICK_COUNT];
   AxisRange axes[SDL_GAMEPAD_AXIS_COUNT];
@@ -119,6 +121,19 @@ static void rate_update(RateMeter *r, double now) {
   r->window_start = now;
 }
 
+static void diag_trace_sticks(Diag *d) {
+  for (int i = 0; i < STICK_COUNT; i++) stick_trace_add(d->trace[i], d->stick[i].x, d->stick[i].y);
+}
+
+static void diag_stick_axis(Diag *d, SDL_GamepadAxis axis, Sint16 value, Uint64 report) {
+  if (report != d->stick_report) diag_trace_sticks(d);
+  d->stick_report = report;
+  for (int i = 0; i < STICK_COUNT; i++) {
+    if (axis == STICKS[i].axis_x) d->stick[i].x = axis_fraction(value);
+    if (axis == STICKS[i].axis_y) d->stick[i].y = axis_fraction(value);
+  }
+}
+
 static SDL_JoystickID event_joystick(const SDL_Event *e) {
   switch (e->type) {
     case SDL_EVENT_JOYSTICK_AXIS_MOTION: return e->jaxis.which;
@@ -148,6 +163,7 @@ static void diag_handle_event(Diag *d, const SDL_Event *e) {
       break;
     case SDL_EVENT_GAMEPAD_AXIS_MOTION:
       if (e->gaxis.axis < SDL_GAMEPAD_AXIS_COUNT) axis_range_add(&d->axes[e->gaxis.axis], e->gaxis.value);
+      diag_stick_axis(d, e->gaxis.axis, e->gaxis.value, e->common.timestamp);
       break;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
       if (e->gbutton.button < SDL_GAMEPAD_BUTTON_COUNT) button_log_press(&d->buttons[e->gbutton.button], e->common.timestamp);
