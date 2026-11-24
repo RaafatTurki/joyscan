@@ -76,14 +76,14 @@ static void pads_connect(Pads *ps, SDL_JoystickID id) {
   pad->last_activity = -INFINITY;
   pad->led = -1;
   diag_reset(&pad->diag);
-  pad->joy = SDL_OpenJoystick(id);
-  if (!pad->joy) {
-    TraceLog(LOG_WARNING, "JOYSCAN: Failed to open controller %u: %s", id, SDL_GetError());
-    return;
-  }
   if (SDL_IsGamepad(id)) {
     pad->gamepad = SDL_OpenGamepad(id);
     if (!pad->gamepad) TraceLog(LOG_WARNING, "JOYSCAN: Failed to open controller %u as a gamepad: %s", id, SDL_GetError());
+  }
+  pad->joy = pad->gamepad ? SDL_GetGamepadJoystick(pad->gamepad) : SDL_OpenJoystick(id);
+  if (!pad->joy) {
+    TraceLog(LOG_WARNING, "JOYSCAN: Failed to open controller %u: %s", id, SDL_GetError());
+    return;
   }
   if (pad->gamepad && ps->full) {
     SDL_SetGamepadSensorEnabled(pad->gamepad, SDL_SENSOR_GYRO, true);
