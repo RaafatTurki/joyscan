@@ -130,14 +130,14 @@ static Layout layout_compute(int w, int h, LayoutPlan plan) {
   float sticks_width = plan.stick_scale > 0 ? 2 * (stick_width + LAYOUT_PADDING) : 0;
   float ctrl_width = fminf(fminf(CTRL_SVG_WIDTH, r.width - sticks_width), r.height * CTRL_SVG_WIDTH / CTRL_SVG_HEIGHT);
   ctrl_width = fmaxf(ctrl_width, 0);
-  Rectangle ctrl = center_in(r, ctrl_width, ctrl_width * CTRL_SVG_HEIGHT / CTRL_SVG_WIDTH);
-  l.box[BOX_CONTROLLER] = ctrl;
+  Rectangle controller = center_in(r, ctrl_width, ctrl_width * CTRL_SVG_HEIGHT / CTRL_SVG_WIDTH);
+  l.box[BOX_CONTROLLER] = controller;
 
   if (plan.stick_scale > 0) {
     Rectangle stick = center_in(r, stick_width, STICK_PANEL_HEIGHT * plan.stick_scale);
-    stick.x = ctrl.x - LAYOUT_PADDING - stick_width;
+    stick.x = controller.x - LAYOUT_PADDING - stick_width;
     l.box[BOX_STICK_LEFT] = stick;
-    stick.x = ctrl.x + ctrl.width + LAYOUT_PADDING;
+    stick.x = controller.x + controller.width + LAYOUT_PADDING;
     l.box[BOX_STICK_RIGHT] = stick;
   }
   return l;
