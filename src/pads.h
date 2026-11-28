@@ -64,6 +64,21 @@ static Pad *pads_find(Pads *ps, SDL_JoystickID id) {
   return NULL;
 }
 
+static void pad_open_gamepad(Pad *pad, bool sensors) {
+  SDL_Gamepad *gamepad = SDL_OpenGamepad(pad->id);
+  if (!gamepad) {
+    TraceLog(LOG_WARNING, "JOYSCAN: Failed to open controller %u as a gamepad: %s", pad->id, SDL_GetError());
+    return;
+  }
+  if (pad->joy) SDL_CloseJoystick(pad->joy);
+  pad->gamepad = gamepad;
+  pad->joy = SDL_GetGamepadJoystick(gamepad);
+  if (sensors) {
+    SDL_SetGamepadSensorEnabled(gamepad, SDL_SENSOR_GYRO, true);
+    SDL_SetGamepadSensorEnabled(gamepad, SDL_SENSOR_ACCEL, true);
+  }
+}
+
 static void pads_connect(Pads *ps, SDL_JoystickID id) {
   if (pads_find(ps, id) || (!ps->full && !SDL_IsGamepad(id))) return;
   if (ps->count == MAX_PADS) {
@@ -76,18 +91,11 @@ static void pads_connect(Pads *ps, SDL_JoystickID id) {
   pad->last_activity = -INFINITY;
   pad->led = -1;
   diag_reset(&pad->diag);
-  if (SDL_IsGamepad(id)) {
-    pad->gamepad = SDL_OpenGamepad(id);
-    if (!pad->gamepad) TraceLog(LOG_WARNING, "JOYSCAN: Failed to open controller %u as a gamepad: %s", id, SDL_GetError());
-  }
-  pad->joy = pad->gamepad ? SDL_GetGamepadJoystick(pad->gamepad) : SDL_OpenJoystick(id);
+  if (SDL_IsGamepad(id)) pad_open_gamepad(pad, ps->full);
+  if (!pad->joy) pad->joy = SDL_OpenJoystick(id);
   if (!pad->joy) {
     TraceLog(LOG_WARNING, "JOYSCAN: Failed to open controller %u: %s", id, SDL_GetError());
     return;
-  }
-  if (pad->gamepad && ps->full) {
-    SDL_SetGamepadSensorEnabled(pad->gamepad, SDL_SENSOR_GYRO, true);
-    SDL_SetGamepadSensorEnabled(pad->gamepad, SDL_SENSOR_ACCEL, true);
   }
   ps->current = ps->count++;
   TraceLog(LOG_INFO, "JOYSCAN: Connected controller %u: %s%s", id, pad_name(pad), pad->gamepad ? "" : " (no gamepad mapping)");
@@ -98,6 +106,12 @@ static void pads_connect_waiting(Pads *ps) {
   SDL_JoystickID *ids = SDL_GetJoysticks(&count);
   for (int i = 0; i < count && ps->count < MAX_PADS; i++) pads_connect(ps, ids[i]);
   SDL_free(ids);
+}
+
+static void pads_gamepad_added(Pads *ps, SDL_JoystickID id) {
+  Pad *pad = pads_find(ps, id);
+  if (pad && !pad->gamepad) pad_open_gamepad(pad, ps->full);
+  else if (!pad && !ps->full) pads_connect(ps, id);
 }
 
 static void pads_disconnect(Pads *ps, SDL_JoystickID id) {
@@ -156,6 +170,7 @@ static void pads_update(Pads *ps) {
   while (SDL_PollEvent(&event)) {
     if (event.type == SDL_EVENT_JOYSTICK_ADDED) pads_connect(ps, event.jdevice.which);
     else if (event.type == SDL_EVENT_JOYSTICK_REMOVED) pads_disconnect(ps, event.jdevice.which);
+    else if (event.type == SDL_EVENT_GAMEPAD_ADDED) pads_gamepad_added(ps, event.gdevice.which);
     else {
       Pad *pad = pads_find(ps, event_joystick(&event));
       if (!pad) continue;
