@@ -93,6 +93,13 @@ static void pads_connect(Pads *ps, SDL_JoystickID id) {
   TraceLog(LOG_INFO, "JOYSCAN: Connected controller %u: %s%s", id, pad_name(pad), pad->gamepad ? "" : " (no gamepad mapping)");
 }
 
+static void pads_connect_waiting(Pads *ps) {
+  int count = 0;
+  SDL_JoystickID *ids = SDL_GetJoysticks(&count);
+  for (int i = 0; i < count && ps->count < MAX_PADS; i++) pads_connect(ps, ids[i]);
+  SDL_free(ids);
+}
+
 static void pads_disconnect(Pads *ps, SDL_JoystickID id) {
   int i = 0;
   while (i < ps->count && ps->pad[i].id != id) i++;
@@ -105,6 +112,7 @@ static void pads_disconnect(Pads *ps, SDL_JoystickID id) {
   if (ps->current == i) ps->current = ps->count > 0 ? 0 : -1;
   else if (ps->current > i) ps->current--;
   TraceLog(LOG_INFO, "JOYSCAN: Disconnected controller %u", id);
+  pads_connect_waiting(ps);
 }
 
 static bool pad_has_activity(const Pad *pad) {
