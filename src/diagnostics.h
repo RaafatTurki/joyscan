@@ -56,10 +56,12 @@ typedef struct {
 } Diag;
 
 static void diag_reset(Diag *d) {
-  memset(d, 0, sizeof(*d));
-  for (int i = 0; i < SDL_GAMEPAD_AXIS_COUNT; i++) d->axes[i] = (AxisRange){INFINITY, -INFINITY};
-  for (int i = 0; i < RAW_AXES_MAX; i++) d->raw_axes[i] = (AxisRange){INFINITY, -INFINITY};
-  d->rate.window_start = GetTime();
+  Diag fresh = {0};
+  memcpy(fresh.stick, d->stick, sizeof(fresh.stick));
+  for (int i = 0; i < SDL_GAMEPAD_AXIS_COUNT; i++) fresh.axes[i] = (AxisRange){INFINITY, -INFINITY};
+  for (int i = 0; i < RAW_AXES_MAX; i++) fresh.raw_axes[i] = (AxisRange){INFINITY, -INFINITY};
+  fresh.rate.window_start = GetTime();
+  *d = fresh;
 }
 
 static bool axis_range_seen(const AxisRange *r) {
