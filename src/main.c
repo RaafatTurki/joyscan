@@ -12,8 +12,8 @@
 #include "nanosvgrast.h"
 
 #include "controller.h"
+#include "controls_panel.h"
 #include "layout.h"
-#include "output_bar.h"
 #include "pads.h"
 #include "raw_panel.h"
 #include "sensor_panel.h"
@@ -24,6 +24,7 @@
 
 static bool debug_mode = false;
 static bool raw_view = false;
+static bool controls_open = true;
 
 static const char *CREDITS[FOOTER_LINES] = {"raafat.turki@protonmail.com", "muhammedturki@protonmail.com"};
 
@@ -36,6 +37,7 @@ static const struct {
   {"Up/Down", "switch controller", "Cycle between connected controllers"},
   {"1-8", "jump to controller", "Jump to controller N"},
   {"V", "raw view", "Toggle the raw view (every axis, button and hat, unmapped)"},
+  {"C", "controls", "Show or hide the controls panel (light bar, rumble, power off)"},
   {"R", "reset measurements", "Reset measurements: traces, drift, travel, chatter"},
   {"Q", "quit", "Quit"},
 };
@@ -85,9 +87,9 @@ static void draw_no_controller(int w, int h) {
   draw_text_centered("Connect one over USB or Bluetooth", screen, text_y + 40, 20, COLOR_MUTED);
 }
 
-static void draw_current_pad(Pads *pads, OutputBar *output_bar, int w, int h) {
+static void draw_current_pad(Pads *pads, ControlsPanel *controls, int w, int h) {
   Pad *pad = &pads->pad[pads->current];
-  LayoutPlan plan = layout_plan(w, h, pads, raw_view);
+  LayoutPlan plan = layout_plan(w, h, pads, raw_view, controls_open);
   Layout layout = layout_compute(w, h, plan);
 
   if (plan.raw) {
@@ -104,20 +106,22 @@ static void draw_current_pad(Pads *pads, OutputBar *output_bar, int w, int h) {
     sensor_panel_draw(pad->gamepad, layout.box[BOX_TOUCHPAD], layout.box[BOX_GYRO], layout.box[BOX_ACCEL]);
   }
   status_bar_draw(pad, layout.box[BOX_STATUS_BAR]);
-  if (plan.output_bar_height > 0) output_bar_draw(output_bar, pad, layout.box[BOX_OUTPUT_BAR]);
+  if (plan.controls_width > 0) controls_panel_draw(controls, pad, layout.box[BOX_CONTROLS]);
   if (plan.tab_strip_height > 0) tab_strip_draw(pads, layout.box[BOX_TAB_STRIP]);
   if (debug_mode) draw_debug_layout(&layout);
 }
 
-static void draw_app(Pads *pads, OutputBar *output_bar) {
+static void draw_app(Pads *pads, ControlsPanel *controls) {
   pads_handle_keys(pads);
   if (IsKeyPressed(KEY_V)) raw_view = !raw_view;
+  if (IsKeyPressed(KEY_C)) controls_open = !controls_open;
+  controls_update(controls, pads);
 
   int w = GetScreenWidth();
   int h = GetScreenHeight();
   ClearBackground(COLOR_BG);
   if (pads->current < 0) draw_no_controller(w, h);
-  else draw_current_pad(pads, output_bar, w, h);
+  else draw_current_pad(pads, controls, w, h);
   draw_footer(w, h);
 }
 
@@ -150,13 +154,13 @@ static int run(bool osd) {
 
   Pads pads;
   pads_init(&pads, !osd);
-  OutputBar output_bar = {0};
+  ControlsPanel controls = {0};
 
   while (!WindowShouldClose()) {
     pads_update(&pads);
     BeginDrawing();
     if (osd) draw_osd(&pads);
-    else draw_app(&pads, &output_bar);
+    else draw_app(&pads, &controls);
     EndDrawing();
   }
 

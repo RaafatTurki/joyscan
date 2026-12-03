@@ -10,6 +10,7 @@
 #include "raylib.h"
 #include "diagnostics.h"
 #include "input.h"
+#include "outputs.h"
 
 #define MAX_PADS 8
 #define STICK_SMOOTH_SECONDS 0.024f
@@ -22,7 +23,7 @@ typedef struct {
   Vector2 smooth[STICK_COUNT];
   Diag diag;
   double last_activity;
-  int led;
+  PadOutputs out;
 } Pad;
 
 typedef struct {
@@ -89,7 +90,6 @@ static void pads_connect(Pads *ps, SDL_JoystickID id) {
   memset(pad, 0, sizeof(*pad));
   pad->id = id;
   pad->last_activity = -INFINITY;
-  pad->led = -1;
   diag_reset(&pad->diag);
   if (SDL_IsGamepad(id)) pad_open_gamepad(pad, ps->full);
   if (!pad->joy) pad->joy = SDL_OpenJoystick(id);
@@ -97,6 +97,7 @@ static void pads_connect(Pads *ps, SDL_JoystickID id) {
     TraceLog(LOG_WARNING, "JOYSCAN: Failed to open controller %u: %s", id, SDL_GetError());
     return;
   }
+  outputs_init(&pad->out, pad->joy);
   ps->current = ps->count++;
   TraceLog(LOG_INFO, "JOYSCAN: Connected controller %u: %s%s", id, pad_name(pad), pad->gamepad ? "" : " (no gamepad mapping)");
 }

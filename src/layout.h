@@ -2,7 +2,7 @@
 
 #include "raylib.h"
 #include "controller.h"
-#include "output_bar.h"
+#include "controls_panel.h"
 #include "pads.h"
 #include "raw_panel.h"
 #include "sensor_panel.h"
@@ -21,7 +21,7 @@
 #define FOOTER_HEIGHT (FOOTER_MARGIN + FOOTER_LINES * FOOTER_TEXT_SIZE)
 
 #define LAYOUT_BOXES(X) \
-  X(TAB_STRIP) X(STATUS_BAR) X(OUTPUT_BAR) X(STICK_LEFT) X(STICK_RIGHT) X(CONTROLLER) X(EXTRAS) \
+  X(TAB_STRIP) X(STATUS_BAR) X(CONTROLS) X(STICK_LEFT) X(STICK_RIGHT) X(CONTROLLER) X(EXTRAS) \
   X(TOUCHPAD) X(GYRO) X(ACCEL) X(RAW)
 
 typedef enum {
@@ -39,7 +39,7 @@ static const char *BOX_NAMES[BOX_COUNT] = {
 
 typedef struct {
   float tab_strip_height;
-  float output_bar_height;
+  float controls_width;
   bool raw;
   float stick_scale;
   bool extras;
@@ -66,18 +66,18 @@ typedef struct {
   Rectangle box[BOX_COUNT];
 } Layout;
 
-static LayoutPlan layout_plan(int w, int h, const Pads *ps, bool raw_view) {
+static LayoutPlan layout_plan(int w, int h, const Pads *ps, bool raw_view, bool controls) {
   const Pad *pad = &ps->pad[ps->current];
   LayoutPlan plan = {
     .tab_strip_height = tab_strip_height(ps),
-    .output_bar_height = output_bar_height(pad),
+    .controls_width = controls_panel_width(w, controls),
     .raw = raw_view || !pad->gamepad,
   };
   if (plan.raw) return plan;
   plan.ctrl_size = controller_size(pad->gamepad);
 
-  float width = w - 2 * LAYOUT_PADDING;
-  float height = h - plan.tab_strip_height - STATUS_BAR_HEIGHT - plan.output_bar_height - FOOTER_HEIGHT - 2 * LAYOUT_PADDING;
+  float width = w - plan.controls_width - 2 * LAYOUT_PADDING;
+  float height = h - plan.tab_strip_height - STATUS_BAR_HEIGHT - FOOTER_HEIGHT - 2 * LAYOUT_PADDING;
 
   SDL_Gamepad *g = pad->gamepad;
   plan.extras = controller_has_extras(g);
@@ -132,6 +132,11 @@ static Rectangle cut_top(Rectangle *r, float height) {
 static Rectangle cut_bottom(Rectangle *r, float height, float gap) {
   r->height -= height + gap;
   return (Rectangle){r->x, r->y + r->height + gap, r->width, height};
+}
+
+static Rectangle cut_right(Rectangle *r, float width) {
+  r->width -= width;
+  return (Rectangle){r->x + r->width, r->y, width, r->height};
 }
 
 static Rectangle center_in(Rectangle r, float w, float h) {
@@ -196,7 +201,7 @@ static Layout layout_compute(int w, int h, LayoutPlan plan) {
   Rectangle r = {0, 0, (float)w, (float)(h - FOOTER_HEIGHT)};
   l.box[BOX_TAB_STRIP] = cut_top(&r, plan.tab_strip_height);
   l.box[BOX_STATUS_BAR] = cut_top(&r, STATUS_BAR_HEIGHT);
-  l.box[BOX_OUTPUT_BAR] = cut_top(&r, plan.output_bar_height);
+  l.box[BOX_CONTROLS] = cut_right(&r, plan.controls_width);
   r = (Rectangle){r.x + LAYOUT_PADDING, r.y + LAYOUT_PADDING, r.width - 2 * LAYOUT_PADDING, r.height - 2 * LAYOUT_PADDING};
 
   if (plan.raw) {
