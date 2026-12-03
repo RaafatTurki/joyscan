@@ -13,6 +13,7 @@
 #define LAYOUT_PADDING 30
 #define STICK_PANEL_MIN_SCALE 0.6f
 #define STICK_PANEL_MIN_CTRL_WIDTH 250
+#define MOTION_SIDE_WIDTH 200
 
 #define FOOTER_TEXT_SIZE 14
 #define FOOTER_MARGIN 10
@@ -21,7 +22,7 @@
 
 #define LAYOUT_BOXES(X) \
   X(TAB_STRIP) X(STATUS_BAR) X(OUTPUT_BAR) X(STICK_LEFT) X(STICK_RIGHT) X(CONTROLLER) X(EXTRAS) \
-  X(TOUCHPAD) X(MOTION) X(RAW)
+  X(TOUCHPAD) X(GYRO) X(ACCEL) X(RAW)
 
 typedef enum {
 #define X(name) BOX_##name,
@@ -44,10 +45,22 @@ typedef struct {
   bool extras;
   bool touchpad;
   bool motion;
+  bool gyro;
+  bool accel;
+  bool side_sensors;
   float touchpad_width;
+  float touchpad_height;
   float sensor_height;
   Vector2 ctrl_size;
 } LayoutPlan;
+
+static float side_column_width(float stick_scale, bool motion) {
+  return fmaxf(STICK_PANEL_WIDTH * stick_scale, motion ? MOTION_SIDE_WIDTH : 0);
+}
+
+static float side_column_height(float stick_scale, bool motion) {
+  return STICK_PANEL_HEIGHT * stick_scale + (motion ? LAYOUT_PADDING + MOTION_BLOCK_HEIGHT : 0);
+}
 
 typedef struct {
   Rectangle box[BOX_COUNT];
@@ -68,16 +81,35 @@ static LayoutPlan layout_plan(int w, int h, const Pads *ps, bool raw_view) {
 
   SDL_Gamepad *g = pad->gamepad;
   plan.extras = controller_has_extras(g);
-  if (plan.extras) height -= EXTRAS_HEIGHT + LAYOUT_PADDING;
-
   bool has_touchpad = gamepad_has_touchpad(g);
   bool has_motion = gamepad_has_motion(g);
+  float side_space = (width - STICK_PANEL_MIN_CTRL_WIDTH - 2 * LAYOUT_PADDING) / 2;
+  float side_scale = fminf(1.0f, fminf((height - side_column_height(0, has_motion)) / STICK_PANEL_HEIGHT, side_space / STICK_PANEL_WIDTH));
+  if (has_motion && side_space < MOTION_SIDE_WIDTH) side_scale = 0;
+  if (side_scale >= STICK_PANEL_MIN_SCALE) {
+    plan.side_sensors = true;
+    plan.stick_scale = side_scale;
+    plan.motion = has_motion;
+    plan.gyro = has_motion && SDL_GamepadHasSensor(g, SDL_SENSOR_GYRO);
+    plan.accel = has_motion && SDL_GamepadHasSensor(g, SDL_SENSOR_ACCEL);
+    float center_width = width - 2 * (side_column_width(side_scale, has_motion) + LAYOUT_PADDING);
+    float center_height = height - (plan.extras ? EXTRAS_HEIGHT + LAYOUT_PADDING : 0);
+    Vector2 readout = has_touchpad ? touchpad_readout_size(g, center_width) : (Vector2){0};
+    plan.touchpad = has_touchpad && readout.x <= center_width && center_height - readout.y - LAYOUT_PADDING >= CTRL_MIN_HEIGHT;
+    plan.touchpad_width = readout.x;
+    plan.touchpad_height = readout.y;
+    return plan;
+  }
+
+  if (plan.extras) height -= EXTRAS_HEIGHT + LAYOUT_PADDING;
   float motion_width = has_motion && MOTION_WIDTH <= width ? SENSOR_PANEL_GAP + MOTION_WIDTH : 0;
   Vector2 readout = has_touchpad ? touchpad_readout_size(g, width - motion_width) : (Vector2){0};
   float touchpad_width = readout.x;
   float sensor_height = fmaxf(SENSOR_PANEL_HEIGHT, readout.y);
   if (height - sensor_height - LAYOUT_PADDING >= CTRL_MIN_HEIGHT) {
     plan.motion = has_motion && MOTION_WIDTH <= width;
+    plan.gyro = plan.motion && SDL_GamepadHasSensor(g, SDL_SENSOR_GYRO);
+    plan.accel = plan.motion && SDL_GamepadHasSensor(g, SDL_SENSOR_ACCEL);
     plan.touchpad = has_touchpad && touchpad_width + (plan.motion ? SENSOR_PANEL_GAP + MOTION_WIDTH : 0) <= width;
     plan.touchpad_width = plan.touchpad ? touchpad_width : 0;
     plan.sensor_height = plan.touchpad ? sensor_height : SENSOR_PANEL_HEIGHT;
@@ -113,7 +145,50 @@ static void layout_sensors(Layout *l, Rectangle row, LayoutPlan plan) {
   float x = row.x + (row.width - touchpad_width - gap - motion_width) / 2;
 
   if (plan.touchpad) l->box[BOX_TOUCHPAD] = (Rectangle){x, row.y, touchpad_width, row.height};
-  if (plan.motion) l->box[BOX_MOTION] = (Rectangle){x + touchpad_width + gap, row.y, MOTION_WIDTH, row.height};
+  Rectangle block = {x + touchpad_width + gap, row.y, MOTION_WIDTH, MOTION_BLOCK_HEIGHT};
+  if (plan.gyro) {
+    l->box[BOX_GYRO] = block;
+    block.y += MOTION_BLOCK_HEIGHT + MOTION_BLOCK_GAP;
+  }
+  if (plan.accel) l->box[BOX_ACCEL] = block;
+}
+
+static Rectangle fit_controller(Rectangle area, Vector2 size) {
+  float width = fmaxf(fminf(fminf(size.x, area.width), area.height * size.x / size.y), 0);
+  return center_in(area, width, width * size.y / size.x);
+}
+
+static void layout_side_sensors(Layout *l, Rectangle r, LayoutPlan plan) {
+  float column_width = side_column_width(plan.stick_scale, plan.motion);
+  float column_height = side_column_height(plan.stick_scale, plan.motion);
+  Rectangle center = {r.x + column_width + LAYOUT_PADDING, r.y, r.width - 2 * (column_width + LAYOUT_PADDING), r.height};
+  float below = (plan.extras ? LAYOUT_PADDING + EXTRAS_HEIGHT : 0) + (plan.touchpad ? LAYOUT_PADDING + plan.touchpad_height : 0);
+  Rectangle controller = fit_controller((Rectangle){center.x, center.y, center.width, center.height - below}, plan.ctrl_size);
+  controller.y = r.y + (r.height - controller.height - below) / 2;
+  l->box[BOX_CONTROLLER] = controller;
+
+  float y = controller.y + controller.height;
+  if (plan.extras) {
+    l->box[BOX_EXTRAS] = (Rectangle){center.x, y + LAYOUT_PADDING, center.width, EXTRAS_HEIGHT};
+    y += LAYOUT_PADDING + EXTRAS_HEIGHT;
+  }
+  if (plan.touchpad) l->box[BOX_TOUCHPAD] = (Rectangle){center.x + (center.width - plan.touchpad_width) / 2, y + LAYOUT_PADDING, plan.touchpad_width, plan.touchpad_height};
+
+  float stick_width = STICK_PANEL_WIDTH * plan.stick_scale;
+  float top = r.y + (r.height - column_height) / 2;
+  float left = controller.x - LAYOUT_PADDING - column_width;
+  float right = controller.x + controller.width + LAYOUT_PADDING;
+  Rectangle stick = {0, top, stick_width, STICK_PANEL_HEIGHT * plan.stick_scale};
+  stick.x = left + (column_width - stick_width) / 2;
+  l->box[BOX_STICK_LEFT] = stick;
+  stick.x = right + (column_width - stick_width) / 2;
+  l->box[BOX_STICK_RIGHT] = stick;
+
+  Rectangle block = {0, stick.y + stick.height + LAYOUT_PADDING, column_width, MOTION_BLOCK_HEIGHT};
+  block.x = left;
+  if (plan.gyro) l->box[BOX_GYRO] = block;
+  block.x = right;
+  if (plan.accel) l->box[BOX_ACCEL] = block;
 }
 
 static Layout layout_compute(int w, int h, LayoutPlan plan) {
@@ -126,6 +201,10 @@ static Layout layout_compute(int w, int h, LayoutPlan plan) {
 
   if (plan.raw) {
     l.box[BOX_RAW] = center_in(r, fminf(r.width, RAW_MAX_WIDTH), r.height);
+    return l;
+  }
+  if (plan.side_sensors) {
+    layout_side_sensors(&l, r, plan);
     return l;
   }
   if (plan.touchpad || plan.motion) layout_sensors(&l, cut_bottom(&r, plan.sensor_height, LAYOUT_PADDING), plan);

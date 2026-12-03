@@ -101,7 +101,7 @@ static void draw_current_pad(Pads *pads, OutputBar *output_bar, int w, int h) {
     controller_draw(pad->gamepad, pad->smooth, &pad->diag, &lights, ctrl_box, 1);
     controller_draw_chatter(&pad->diag, ctrl_box, ctrl_box.y + ctrl_box.height - BAR_ROW_TEXT_SIZE);
     if (plan.extras) controller_draw_extras(pad->gamepad, &pad->diag, layout.box[BOX_EXTRAS]);
-    sensor_panel_draw(pad->gamepad, layout.box[BOX_TOUCHPAD], layout.box[BOX_MOTION]);
+    sensor_panel_draw(pad->gamepad, layout.box[BOX_TOUCHPAD], layout.box[BOX_GYRO], layout.box[BOX_ACCEL]);
   }
   status_bar_draw(pad, layout.box[BOX_STATUS_BAR]);
   if (plan.output_bar_height > 0) output_bar_draw(output_bar, pad, layout.box[BOX_OUTPUT_BAR]);

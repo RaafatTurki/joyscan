@@ -6,7 +6,7 @@
 #include "raylib.h"
 #include "ui.h"
 
-#define SENSOR_PANEL_HEIGHT 190
+#define SENSOR_PANEL_HEIGHT 200
 #define SENSOR_PANEL_GAP 48
 
 #define TOUCHPADS_SHOWN 2
@@ -22,7 +22,9 @@
 
 #define MOTION_WIDTH 340
 #define MOTION_BLOCK_GAP 12
+#define MOTION_BLOCK_HEIGHT (4 * BAR_ROW_HEIGHT)
 #define MOTION_LABEL_WIDTH 24
+#define MOTION_VALUE_GAP 10
 #define GYRO_RANGE 500.0f
 #define ACCEL_RANGE 2.0f
 
@@ -115,6 +117,16 @@ static void draw_touchpad(SDL_Gamepad *g, Rectangle box) {
   }
 }
 
+static float draw_motion_row(const char *label, float value, float range, const char *fmt, Rectangle bounds, float y) {
+  char text[16];
+  snprintf(text, sizeof(text), fmt, value);
+  Rectangle bar = {bounds.x + BAR_VALUE_WIDTH, y + (BAR_ROW_TEXT_SIZE - BAR_HEIGHT) / 2.0f, bounds.width - BAR_VALUE_WIDTH - MOTION_LABEL_WIDTH, BAR_HEIGHT};
+  draw_text_right(text, bar.x - MOTION_VALUE_GAP, y, BAR_ROW_TEXT_SIZE, COLOR_TEXT);
+  draw_center_bar(bar, value, range);
+  draw_text_right(label, bounds.x + bounds.width, y, BAR_ROW_TEXT_SIZE, COLOR_MUTED);
+  return y + BAR_ROW_HEIGHT;
+}
+
 static float draw_sensor_block(SDL_Gamepad *g, SDL_SensorType type, const char *title, float scale, float range, const char *fmt, Rectangle bounds, float y) {
   static const char *AXES[] = {"X", "Y", "Z"};
   float v[3];
@@ -122,14 +134,12 @@ static float draw_sensor_block(SDL_Gamepad *g, SDL_SensorType type, const char *
 
   draw_text(title, bounds.x, y, BAR_ROW_TEXT_SIZE, COLOR_MUTED);
   y += BAR_ROW_HEIGHT;
-  for (int i = 0; i < 3; i++) y = draw_bar_row(AXES[i], v[i] * scale, range, fmt, bounds, y, MOTION_LABEL_WIDTH);
+  for (int i = 0; i < 3; i++) y = draw_motion_row(AXES[i], v[i] * scale, range, fmt, bounds, y);
   return y + MOTION_BLOCK_GAP;
 }
 
-static void sensor_panel_draw(SDL_Gamepad *g, Rectangle touchpad, Rectangle motion) {
+static void sensor_panel_draw(SDL_Gamepad *g, Rectangle touchpad, Rectangle gyro, Rectangle accel) {
   if (touchpad.width > 0) draw_touchpad(g, touchpad);
-  if (motion.width > 0) {
-    float y = draw_sensor_block(g, SDL_SENSOR_GYRO, "Gyro (deg/s)", RAD2DEG, GYRO_RANGE, "%+.1f", motion, motion.y);
-    draw_sensor_block(g, SDL_SENSOR_ACCEL, "Accel (g)", 1 / SDL_STANDARD_GRAVITY, ACCEL_RANGE, "%+.3f", motion, y);
-  }
+  if (gyro.width > 0) draw_sensor_block(g, SDL_SENSOR_GYRO, "Gyro (deg/s)", RAD2DEG, GYRO_RANGE, "%+.1f", gyro, gyro.y);
+  if (accel.width > 0) draw_sensor_block(g, SDL_SENSOR_ACCEL, "Accel (g)", 1 / SDL_STANDARD_GRAVITY, ACCEL_RANGE, "%+.3f", accel, accel.y);
 }
