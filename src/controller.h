@@ -179,6 +179,8 @@ static void controller_draw_chatter(const Diag *diag, Rectangle area, float y) {
 #define EXTRAS_GAP 8
 #define EXTRAS_TEXT_SIZE 16
 #define EXTRAS_CHIP_PADDING 12
+#define EXTRAS_LABEL "Extra buttons"
+#define EXTRAS_LABEL_GAP 14
 
 static const char *EXTRA_NAMES[SDL_GAMEPAD_BUTTON_COUNT] = {
   [SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1] = "R paddle 1",
@@ -214,12 +216,13 @@ static float extra_chip_width(SDL_GamepadButton b) {
 }
 
 static void controller_draw_extras(SDL_Gamepad *g, const Diag *diag, Rectangle row) {
-  float width = -EXTRAS_GAP;
+  float width = measure_text(EXTRAS_LABEL, BAR_ROW_TEXT_SIZE) + EXTRAS_LABEL_GAP - EXTRAS_GAP;
   for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; i++) {
     if (controller_is_extra(g, i)) width += extra_chip_width(i) + EXTRAS_GAP;
   }
 
   float x = row.x + (row.width - width) / 2;
+  x = draw_text_run(EXTRAS_LABEL, x, row.y + (EXTRAS_HEIGHT - BAR_ROW_TEXT_SIZE) / 2.0f, BAR_ROW_TEXT_SIZE, COLOR_MUTED, EXTRAS_LABEL_GAP);
   for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; i++) {
     if (!controller_is_extra(g, i)) continue;
     Rectangle chip = {x, row.y, extra_chip_width(i), EXTRAS_HEIGHT};
