@@ -25,7 +25,7 @@ static float raw_scroll;
 static float draw_raw_title(const char *title, int count, Rectangle bounds, float y) {
   char text[32];
   snprintf(text, sizeof(text), "%s (%d)", title, count);
-  DrawText(text, (int)bounds.x, (int)y, BAR_ROW_TEXT_SIZE, COLOR_MUTED);
+  draw_text(text, bounds.x, y, BAR_ROW_TEXT_SIZE, COLOR_MUTED);
   return y + BAR_ROW_HEIGHT + RAW_CELL_GAP;
 }
 
@@ -112,7 +112,7 @@ static void raw_panel_draw(const Pad *pad, Rectangle bounds) {
   if (axes > 0) y = draw_raw_axes(j, &pad->diag, axes, bounds, y);
   if (buttons > 0) y = draw_raw_buttons(j, &pad->diag, buttons, bounds, y);
   if (hats > 0) y = draw_raw_hats(j, hats, bounds, y);
-  if (axes <= 0 && buttons <= 0 && hats <= 0) DrawText("The device reports no inputs", (int)bounds.x, (int)y, BAR_ROW_TEXT_SIZE, COLOR_MUTED);
+  if (axes <= 0 && buttons <= 0 && hats <= 0) draw_text("The device reports no inputs", bounds.x, y, BAR_ROW_TEXT_SIZE, COLOR_MUTED);
   EndScissorMode();
 
   float overflow = fmaxf(y - RAW_SECTION_GAP - top - bounds.height, 0);

@@ -210,7 +210,7 @@ static const char *extra_name(SDL_GamepadButton b) {
 }
 
 static float extra_chip_width(SDL_GamepadButton b) {
-  return MeasureText(extra_name(b), EXTRAS_TEXT_SIZE) + 2 * EXTRAS_CHIP_PADDING;
+  return measure_text(extra_name(b), EXTRAS_TEXT_SIZE) + 2 * EXTRAS_CHIP_PADDING;
 }
 
 static void controller_draw_extras(SDL_Gamepad *g, const Diag *diag, Rectangle row) {

@@ -14,11 +14,67 @@
 #define COLOR_MUTED (Color){150, 160, 180, 255}
 #define COLOR_WARN (Color){235, 87, 87, 255}
 
-#define BODY_TEXT_SIZE 20
-#define BAR_ROW_TEXT_SIZE 16
+#define BODY_TEXT_SIZE 22
+#define BAR_ROW_TEXT_SIZE 17
 #define BAR_ROW_HEIGHT 22
 #define BAR_HEIGHT 10
-#define BAR_VALUE_WIDTH 80
+#define BAR_VALUE_WIDTH 64
+#define FONT_CACHE_SIZE 64
+#define FONT_GLYPH_PADDING 4
+#define FONT_GAMMA 1.6f
+#define MIN_TEXT_SIZE 12
+
+static unsigned char FONT_DATA[] = {
+#include "font_ttf.inc"
+};
+
+static Font font_cache[FONT_CACHE_SIZE];
+
+static int text_size(float size) {
+  int px = (int)roundf(size);
+  return px < MIN_TEXT_SIZE ? MIN_TEXT_SIZE : px;
+}
+
+static Font load_font(int px) {
+  unsigned char gamma[256];
+  for (int i = 0; i < 256; i++) gamma[i] = (unsigned char)roundf(255 * powf(i / 255.0f, 1 / FONT_GAMMA));
+
+  Font font = {.baseSize = px, .glyphPadding = FONT_GLYPH_PADDING};
+  font.glyphs = LoadFontData(FONT_DATA, sizeof(FONT_DATA), px, NULL, 0, FONT_DEFAULT, &font.glyphCount);
+  for (int i = 0; i < font.glyphCount; i++) {
+    Image *img = &font.glyphs[i].image;
+    unsigned char *data = img->data;
+    for (int j = 0; j < img->width * img->height; j++) data[j] = gamma[data[j]];
+  }
+  Image atlas = GenImageFontAtlas(font.glyphs, &font.recs, font.glyphCount, px, FONT_GLYPH_PADDING, 0);
+  font.texture = LoadTextureFromImage(atlas);
+  UnloadImage(atlas);
+  SetTextureFilter(font.texture, TEXTURE_FILTER_BILINEAR);
+  return font;
+}
+
+static Font ui_font(int px) {
+  int i = px < 1 ? 1 : px >= FONT_CACHE_SIZE ? FONT_CACHE_SIZE - 1 : px;
+  if (font_cache[i].texture.id == 0) font_cache[i] = load_font(i);
+  return font_cache[i];
+}
+
+static void ui_unload_fonts(void) {
+  for (int i = 0; i < FONT_CACHE_SIZE; i++) {
+    if (font_cache[i].texture.id != 0) UnloadFont(font_cache[i]);
+    font_cache[i] = (Font){0};
+  }
+}
+
+static int measure_text(const char *text, int size) {
+  int px = text_size(size);
+  return (int)ceilf(MeasureTextEx(ui_font(px), text, (float)px, 0).x);
+}
+
+static void draw_text(const char *text, float x, float y, int size, Color color) {
+  int px = text_size(size);
+  DrawTextEx(ui_font(px), text, (Vector2){roundf(x), roundf(y - (px - size) / 2.0f)}, (float)px, 0, color);
+}
 
 static void ui_apply_theme(void) {
   GuiSetStyle(DEFAULT, BORDER_COLOR_NORMAL, ColorToInt(COLOR_OUTLINE));
@@ -33,22 +89,23 @@ static void ui_apply_theme(void) {
   GuiSetStyle(DEFAULT, LINE_COLOR, ColorToInt(COLOR_OUTLINE));
   GuiSetStyle(DEFAULT, BACKGROUND_COLOR, ColorToInt(COLOR_BG));
 
+  GuiSetFont(ui_font(BODY_TEXT_SIZE));
   GuiSetStyle(DEFAULT, TEXT_SIZE, BODY_TEXT_SIZE);
+  GuiSetStyle(DEFAULT, TEXT_SPACING, 0);
   GuiEnableTooltip();
 }
 
 static void draw_text_centered(const char *text, Rectangle bounds, float y, int size, Color color) {
-  int width = MeasureText(text, size);
-  DrawText(text, (int)(bounds.x + (bounds.width - width) / 2.0f), (int)y, size, color);
+  draw_text(text, bounds.x + (bounds.width - measure_text(text, size)) / 2.0f, y, size, color);
 }
 
 static void draw_text_right(const char *text, float right, float y, int size, Color color) {
-  DrawText(text, (int)(right - MeasureText(text, size)), (int)y, size, color);
+  draw_text(text, right - measure_text(text, size), y, size, color);
 }
 
 static float draw_text_run(const char *text, float x, float y, int size, Color color, float gap) {
-  DrawText(text, (int)x, (int)y, size, color);
-  return x + MeasureText(text, size) + gap;
+  draw_text(text, x, y, size, color);
+  return x + measure_text(text, size) + gap;
 }
 
 static void draw_bottom_border(Rectangle r) {
@@ -81,7 +138,7 @@ static Rectangle bar_row_bar(Rectangle bounds, float y, float label_width) {
 static void draw_label_value(const char *label, const char *fmt, float value, float left, float right, float y, int size) {
   char text[16];
   snprintf(text, sizeof(text), fmt, value);
-  DrawText(label, (int)left, (int)y, size, COLOR_MUTED);
+  draw_text(label, left, y, size, COLOR_MUTED);
   draw_text_right(text, right, y, size, COLOR_TEXT);
 }
 

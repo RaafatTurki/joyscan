@@ -72,7 +72,7 @@ static float draw_sensor_block(SDL_Gamepad *g, SDL_SensorType type, const char *
   float v[3];
   if (!SDL_GamepadHasSensor(g, type) || !SDL_GetGamepadSensorData(g, type, v, 3)) return y;
 
-  DrawText(title, (int)bounds.x, (int)y, BAR_ROW_TEXT_SIZE, COLOR_MUTED);
+  draw_text(title, bounds.x, y, BAR_ROW_TEXT_SIZE, COLOR_MUTED);
   y += BAR_ROW_HEIGHT;
   for (int i = 0; i < 3; i++) y = draw_bar_row(AXES[i], v[i] * scale, range, fmt, bounds, y, MOTION_LABEL_WIDTH);
   return y + MOTION_BLOCK_GAP;

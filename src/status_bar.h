@@ -70,7 +70,7 @@ static void status_bar_draw(const Pad *pad, Rectangle bounds) {
   snprintf(ids, sizeof(ids), "%04x:%04x  %s%s", SDL_GetJoystickVendor(pad->joy), SDL_GetJoystickProduct(pad->joy),
            layout ? layout : "no mapping", layout ? " layout" : "");
   float right = bounds.x + bounds.width - STATUS_PADDING;
-  if (right - MeasureText(ids, text_size) >= x) draw_text_right(ids, right, text_y, text_size, COLOR_MUTED);
+  if (right - measure_text(ids, text_size) >= x) draw_text_right(ids, right, text_y, text_size, COLOR_MUTED);
 
   draw_bottom_border(bounds);
 }

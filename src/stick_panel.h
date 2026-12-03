@@ -46,8 +46,8 @@ static void draw_stick_plot(Rectangle plot, Vector2 pos, bool thumb_down, const 
 }
 
 static void draw_trigger_meter(const char *name, float value, const AxisRange *travel, Rectangle row, int size, float scale) {
-  float label_width = (float)MeasureText(name, size) + STICK_GAP * scale;
-  float value_width = (float)MeasureText("0.000", size) + STICK_GAP * scale;
+  float label_width = (float)measure_text(name, size) + STICK_GAP * scale;
+  float value_width = (float)measure_text("0.000", size) + STICK_GAP * scale;
 
   draw_label_value(name, "%.3f", value, row.x, row.x + row.width, row.y, size);
 

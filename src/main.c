@@ -157,6 +157,7 @@ static int run(bool osd) {
 
   pads_deinit(&pads);
   controller_deinit();
+  ui_unload_fonts();
   CloseWindow();
   return 0;
 }
