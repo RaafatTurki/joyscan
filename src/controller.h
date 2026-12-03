@@ -9,14 +9,31 @@
 #include "svg.h"
 #include "ui.h"
 
-#define CTRL_SVG_WIDTH 550
-#define CTRL_SVG_HEIGHT 503
+#define CTRL_RASTER_WIDTH 550
 #define CTRL_MIN_HEIGHT 230
-#define CTRL_STICK_SLIDE 9.5f
 
-static char CTRL_SVG_DATA[] = {
-#include "controller_svg.inc"
+static char CTRL_GENERIC_SVG[] = {
+#include "generic_svg.inc"
   0,
+};
+
+static char CTRL_DUALSENSE_SVG[] = {
+#include "dualsense_svg.inc"
+  0,
+};
+
+typedef enum {
+  CTRL_GENERIC,
+  CTRL_DUALSENSE,
+  CTRL_DRAWING_COUNT,
+} CtrlDrawingKind;
+
+static const struct {
+  const char *name;
+  char *data;
+} CTRL_SVGS[CTRL_DRAWING_COUNT] = {
+  [CTRL_GENERIC] = {"generic.svg", CTRL_GENERIC_SVG},
+  [CTRL_DUALSENSE] = {"dualsense.svg", CTRL_DUALSENSE_SVG},
 };
 
 static const char *CTRL_BUTTON_IDS[SDL_GAMEPAD_BUTTON_COUNT] = {
@@ -35,15 +52,24 @@ static const char *CTRL_BUTTON_IDS[SDL_GAMEPAD_BUTTON_COUNT] = {
   [SDL_GAMEPAD_BUTTON_DPAD_RIGHT] = "DRight",
 };
 
+static const char *CTRL_OPTIONAL_BUTTON_IDS[SDL_GAMEPAD_BUTTON_COUNT] = {
+  [SDL_GAMEPAD_BUTTON_TOUCHPAD] = "Touchpad",
+  [SDL_GAMEPAD_BUTTON_MISC1] = "Misc1",
+  [SDL_GAMEPAD_BUTTON_LEFT_PADDLE1] = "LPaddle1",
+  [SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1] = "RPaddle1",
+  [SDL_GAMEPAD_BUTTON_LEFT_PADDLE2] = "LPaddle2",
+  [SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2] = "RPaddle2",
+};
+
 static bool ctrl_is_thumb(SDL_GamepadButton b) {
   return b == SDL_GAMEPAD_BUTTON_LEFT_STICK || b == SDL_GAMEPAD_BUTTON_RIGHT_STICK;
 }
 
 static const struct {
-  const char *body, *dot, *trigger;
+  const char *well, *body, *dot, *trigger;
 } CTRL_STICK_IDS[STICK_COUNT] = {
-  {"LeftStick", "LStickDot", "L2"},
-  {"RightStick", "RStickDot", "R2"},
+  {"LStickOutline", "LeftStick", "LStickDot", "L2"},
+  {"RStickOutline", "RightStick", "RStickDot", "R2"},
 };
 
 #define CTRL_TRIGGER_LEVELS 64
@@ -56,81 +82,109 @@ typedef struct {
   int stick_subpx[STICK_COUNT][2];
 } CtrlFrame;
 
-static struct {
+typedef struct {
   SvgDoc svg;
   Texture2D tex;
   SvgShape *buttons[SDL_GAMEPAD_BUTTON_COUNT];
   struct {
     SvgShape *body, *dot, *trigger;
+    float slide;
   } sticks[STICK_COUNT];
   CtrlFrame shown;
   bool rasterized;
-} ctrl;
+} CtrlDrawing;
+
+static CtrlDrawing ctrl_drawings[CTRL_DRAWING_COUNT];
+
+static CtrlDrawing *ctrl_drawing(SDL_Gamepad *g) {
+  bool dualsense = g && SDL_GetRealGamepadType(g) == SDL_GAMEPAD_TYPE_PS5;
+  return &ctrl_drawings[dualsense ? CTRL_DUALSENSE : CTRL_GENERIC];
+}
 
 static void style_pressable(SvgShape *s) {
   svg_hide(s);
   svg_set_stroke(s, COLOR_PRESS);
-  s->shape->strokeWidth = 3.0f;
+}
+
+static void ctrl_load(CtrlDrawing *d, const char *name, char *data, Color bg) {
+  d->svg = svg_load(name, data, CTRL_RASTER_WIDTH);
+
+  for (int i = 0; i < d->svg.shape_count; i++) {
+    NSVGshape *shape = d->svg.shapes[i].shape;
+    if (shape->stroke.type != NSVG_PAINT_NONE) svg_set_stroke(&d->svg.shapes[i], COLOR_OUTLINE);
+    if (strcmp(shape->id, "Outline") == 0) svg_set_fill(&d->svg.shapes[i], bg);
+  }
+  for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; i++) {
+    if (CTRL_BUTTON_IDS[i]) d->buttons[i] = svg_shape(&d->svg, CTRL_BUTTON_IDS[i]);
+    else if (CTRL_OPTIONAL_BUTTON_IDS[i]) d->buttons[i] = svg_find(&d->svg, CTRL_OPTIONAL_BUTTON_IDS[i]);
+    if (d->buttons[i]) style_pressable(d->buttons[i]);
+  }
+  for (int i = 0; i < STICK_COUNT; i++) {
+    d->sticks[i].body = svg_shape(&d->svg, CTRL_STICK_IDS[i].body);
+    d->sticks[i].dot = svg_shape(&d->svg, CTRL_STICK_IDS[i].dot);
+    d->sticks[i].trigger = svg_shape(&d->svg, CTRL_STICK_IDS[i].trigger);
+    d->sticks[i].slide = svg_radius(svg_shape(&d->svg, CTRL_STICK_IDS[i].well)) - svg_radius(d->sticks[i].body);
+    if (d->sticks[i].slide <= 0) TraceLog(LOG_FATAL, "JOYSCAN: %s: shape '%s' must be larger than '%s'", name, CTRL_STICK_IDS[i].well, CTRL_STICK_IDS[i].body);
+    style_pressable(d->sticks[i].body);
+    style_pressable(d->sticks[i].trigger);
+    svg_hide(d->sticks[i].dot);
+  }
+  svg_commit(&d->svg);
 }
 
 static void controller_init(Color bg) {
-  ctrl.svg = svg_load(CTRL_SVG_DATA, CTRL_SVG_WIDTH, CTRL_SVG_HEIGHT);
+  for (int i = 0; i < CTRL_DRAWING_COUNT; i++) ctrl_load(&ctrl_drawings[i], CTRL_SVGS[i].name, CTRL_SVGS[i].data, bg);
+}
 
-  for (int i = 0; i < ctrl.svg.shape_count; i++) {
-    NSVGshape *shape = ctrl.svg.shapes[i].shape;
-    if (shape->stroke.type != NSVG_PAINT_NONE) svg_set_stroke(&ctrl.svg.shapes[i], COLOR_OUTLINE);
-    if (strcmp(shape->id, "Outline") == 0) svg_set_fill(&ctrl.svg.shapes[i], bg);
-  }
-  for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; i++) {
-    const char *id = CTRL_BUTTON_IDS[i];
-    if (!id) continue;
-    ctrl.buttons[i] = svg_shape(&ctrl.svg, id);
-    style_pressable(ctrl.buttons[i]);
-  }
-  for (int i = 0; i < STICK_COUNT; i++) {
-    ctrl.sticks[i].body = svg_shape(&ctrl.svg, CTRL_STICK_IDS[i].body);
-    ctrl.sticks[i].dot = svg_shape(&ctrl.svg, CTRL_STICK_IDS[i].dot);
-    ctrl.sticks[i].trigger = svg_shape(&ctrl.svg, CTRL_STICK_IDS[i].trigger);
-    style_pressable(ctrl.sticks[i].body);
-    style_pressable(ctrl.sticks[i].trigger);
-    svg_hide(ctrl.sticks[i].dot);
-  }
-  svg_commit(&ctrl.svg);
+static Vector2 controller_size(SDL_Gamepad *g) {
+  const CtrlDrawing *d = ctrl_drawing(g);
+  return (Vector2){(float)d->svg.width, (float)d->svg.height};
+}
 
+static float controller_max_aspect(void) {
+  float aspect = 0;
+  for (int i = 0; i < CTRL_DRAWING_COUNT; i++) aspect = fmaxf(aspect, (float)ctrl_drawings[i].svg.height / ctrl_drawings[i].svg.width);
+  return aspect;
+}
+
+static void ctrl_load_texture(CtrlDrawing *d) {
   Image img = {
-    .data = ctrl.svg.pixels,
-    .width = ctrl.svg.width,
-    .height = ctrl.svg.height,
+    .data = d->svg.pixels,
+    .width = d->svg.width,
+    .height = d->svg.height,
     .mipmaps = 1,
     .format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8,
   };
-  ctrl.tex = LoadTextureFromImage(img);
-  SetTextureFilter(ctrl.tex, TEXTURE_FILTER_BILINEAR);
+  d->tex = LoadTextureFromImage(img);
+  SetTextureFilter(d->tex, TEXTURE_FILTER_BILINEAR);
 }
 
 static void controller_deinit(void) {
-  svg_unload(&ctrl.svg);
-  UnloadTexture(ctrl.tex);
+  for (int i = 0; i < CTRL_DRAWING_COUNT; i++) {
+    CtrlDrawing *d = &ctrl_drawings[i];
+    if (IsTextureValid(d->tex)) UnloadTexture(d->tex);
+    svg_unload(&d->svg);
+  }
 }
 
-static void controller_rasterize(const CtrlFrame *f) {
-  svg_reset(&ctrl.svg);
+static void ctrl_rasterize(CtrlDrawing *d, const CtrlFrame *f) {
+  svg_reset(&d->svg);
 
   for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; i++) {
-    if (!ctrl.buttons[i]) continue;
-    if (f->press[i]) svg_set_fill(ctrl.buttons[i], COLOR_PRESS);
-    if (f->chatter[i]) svg_set_stroke(ctrl.buttons[i], COLOR_WARN);
+    if (!d->buttons[i]) continue;
+    if (f->press[i]) svg_set_fill(d->buttons[i], COLOR_PRESS);
+    if (f->chatter[i]) svg_set_stroke(d->buttons[i], COLOR_WARN);
   }
   for (int i = 0; i < STICK_COUNT; i++) {
     SDL_GamepadButton thumb = STICKS[i].thumb;
-    SvgShape *body = ctrl.sticks[i].body, *dot = ctrl.sticks[i].dot;
+    SvgShape *body = d->sticks[i].body, *dot = d->sticks[i].dot;
     float trigger = (float)f->trigger_level[i] / CTRL_TRIGGER_LEVELS;
-    if (trigger > 0) svg_set_fill(ctrl.sticks[i].trigger, Fade(COLOR_PRESS, trigger));
+    if (trigger > 0) svg_set_fill(d->sticks[i].trigger, Fade(COLOR_PRESS, trigger));
     float dx = (float)f->stick_subpx[i][0] / CTRL_SUBPIXELS;
     float dy = (float)f->stick_subpx[i][1] / CTRL_SUBPIXELS;
     svg_translate(body, dx, dy);
     svg_translate(dot, dx, dy);
-    svg_set_fill(body, Fade(COLOR_PRESS, hypotf(dx, dy) / CTRL_STICK_SLIDE));
+    svg_set_fill(body, Fade(COLOR_PRESS, hypotf(dx, dy) / d->sticks[i].slide));
     if (f->chatter[thumb]) svg_set_stroke(body, COLOR_WARN);
     if (f->press[thumb]) {
       svg_set_fill(dot, COLOR_PRESS);
@@ -138,29 +192,31 @@ static void controller_rasterize(const CtrlFrame *f) {
     }
   }
 
-  svg_rasterize(&ctrl.svg);
-  UpdateTexture(ctrl.tex, ctrl.svg.pixels);
+  svg_rasterize(&d->svg);
+  UpdateTexture(d->tex, d->svg.pixels);
 }
 
 static void controller_draw(SDL_Gamepad *g, const Vector2 smooth[STICK_COUNT], const Diag *diag, Rectangle area, float alpha) {
+  CtrlDrawing *d = ctrl_drawing(g);
   CtrlFrame f;
   memset(&f, 0, sizeof(f));
   for (int i = 0; g && i < SDL_GAMEPAD_BUTTON_COUNT; i++) f.press[i] = SDL_GetGamepadButton(g, i);
   for (int i = 0; g && i < STICK_COUNT; i++) {
     f.trigger_level[i] = (int)lroundf(gamepad_trigger(g, &STICKS[i]) * CTRL_TRIGGER_LEVELS);
-    f.stick_subpx[i][0] = (int)lroundf(smooth[i].x * CTRL_STICK_SLIDE * CTRL_SUBPIXELS);
-    f.stick_subpx[i][1] = (int)lroundf(smooth[i].y * CTRL_STICK_SLIDE * CTRL_SUBPIXELS);
+    f.stick_subpx[i][0] = (int)lroundf(smooth[i].x * d->sticks[i].slide * CTRL_SUBPIXELS);
+    f.stick_subpx[i][1] = (int)lroundf(smooth[i].y * d->sticks[i].slide * CTRL_SUBPIXELS);
   }
   for (int i = 0; diag && i < SDL_GAMEPAD_BUTTON_COUNT; i++) f.chatter[i] = diag->buttons[i].chatter > 0;
 
-  if (!ctrl.rasterized || memcmp(&f, &ctrl.shown, sizeof(f)) != 0) {
-    controller_rasterize(&f);
-    memcpy(&ctrl.shown, &f, sizeof(f));
-    ctrl.rasterized = true;
+  if (!IsTextureValid(d->tex)) ctrl_load_texture(d);
+  if (!d->rasterized || memcmp(&f, &d->shown, sizeof(f)) != 0) {
+    ctrl_rasterize(d, &f);
+    memcpy(&d->shown, &f, sizeof(f));
+    d->rasterized = true;
   }
 
   Vector2 pos = {roundf(area.x), roundf(area.y)};
-  DrawTextureEx(ctrl.tex, pos, 0, area.width / CTRL_SVG_WIDTH, Fade(WHITE, alpha));
+  DrawTextureEx(d->tex, pos, 0, area.width / d->svg.width, Fade(WHITE, alpha));
 }
 
 static void controller_draw_chatter(const Diag *diag, Rectangle area, float y) {
@@ -197,7 +253,7 @@ static const char *EXTRA_NAMES[SDL_GAMEPAD_BUTTON_COUNT] = {
 };
 
 static bool controller_is_extra(SDL_Gamepad *g, SDL_GamepadButton b) {
-  return !ctrl_is_thumb(b) && !ctrl.buttons[b] && SDL_GamepadHasButton(g, b);
+  return !ctrl_is_thumb(b) && !ctrl_drawing(g)->buttons[b] && SDL_GamepadHasButton(g, b);
 }
 
 static bool controller_has_extras(SDL_Gamepad *g) {

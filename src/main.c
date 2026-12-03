@@ -73,8 +73,9 @@ static void draw_debug_layout(const Layout *layout) {
 
 static void draw_no_controller(int w, int h) {
   float max_height = h - FOOTER_HEIGHT - NO_CONTROLLER_TEXT_HEIGHT - 2 * LAYOUT_PADDING;
-  float ctrl_width = fminf(fminf(CTRL_SVG_WIDTH, w * 0.5f), max_height * CTRL_SVG_WIDTH / CTRL_SVG_HEIGHT);
-  float ctrl_height = ctrl_width * CTRL_SVG_HEIGHT / CTRL_SVG_WIDTH;
+  Vector2 ctrl_size = controller_size(NULL);
+  float ctrl_width = fminf(fminf(ctrl_size.x, w * 0.5f), max_height * ctrl_size.x / ctrl_size.y);
+  float ctrl_height = ctrl_width * ctrl_size.y / ctrl_size.x;
   float top = (h - FOOTER_HEIGHT - ctrl_height - NO_CONTROLLER_TEXT_HEIGHT) / 2;
   if (ctrl_width > 0) controller_draw(NULL, NULL, NULL, (Rectangle){(w - ctrl_width) / 2, top, ctrl_width, ctrl_height}, 0.35f);
 
@@ -123,12 +124,14 @@ static void draw_osd(const Pads *pads) {
   ClearBackground(BLANK);
   if (pads->current < 0) return;
   const Pad *pad = &pads->pad[pads->current];
-  controller_draw(pad->gamepad, pad->smooth, NULL, (Rectangle){0, 0, (float)GetScreenWidth(), (float)GetScreenHeight()}, 1);
+  Vector2 size = controller_size(pad->gamepad);
+  float w = (float)GetScreenWidth(), h = w * size.y / size.x;
+  controller_draw(pad->gamepad, pad->smooth, NULL, (Rectangle){0, GetScreenHeight() - h, w, h}, 1);
 }
 
 static void open_osd_window(void) {
   int w = OSD_WIDTH;
-  int h = (int)(w * ((float)CTRL_SVG_HEIGHT / CTRL_SVG_WIDTH));
+  int h = (int)ceilf(w * controller_max_aspect());
   open_window(w, h, "joyscan-osd",
               FLAG_WINDOW_UNDECORATED | FLAG_WINDOW_TRANSPARENT | FLAG_WINDOW_TOPMOST |
               FLAG_WINDOW_MOUSE_PASSTHROUGH | FLAG_WINDOW_ALWAYS_RUN,
@@ -138,10 +141,10 @@ static void open_osd_window(void) {
 }
 
 static int run(bool osd) {
+  controller_init(osd ? BLANK : COLOR_BG);
   if (osd) open_osd_window();
   else open_window(1280, 800, "JoyScan", FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT, 60);
   ui_apply_theme();
-  controller_init(osd ? BLANK : COLOR_BG);
 
   Pads pads;
   pads_init(&pads, !osd);

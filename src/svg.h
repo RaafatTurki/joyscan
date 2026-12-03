@@ -15,6 +15,7 @@ typedef struct {
 } SvgShape;
 
 typedef struct {
+  const char *name;
   NSVGimage *image;
   NSVGrasterizer *rast;
   int width;
@@ -28,12 +29,13 @@ static unsigned int svg_color(Color c) {
   return NSVG_RGB(c.r, c.g, c.b) | ((unsigned int)c.a << 24);
 }
 
-static SvgDoc svg_load(char *data, int width, int height) {
-  SvgDoc doc = {.width = width, .height = height};
+static SvgDoc svg_load(const char *name, char *data, int width) {
+  SvgDoc doc = {.name = name, .width = width};
   doc.image = nsvgParse(data, "px", 96.0f);
-  if (!doc.image) TraceLog(LOG_FATAL, "JOYSCAN: Failed to parse SVG");
+  if (!doc.image || doc.image->width <= 0 || doc.image->height <= 0) TraceLog(LOG_FATAL, "JOYSCAN: Failed to parse %s", name);
+  doc.height = (int)lroundf(width * doc.image->height / doc.image->width);
   doc.rast = nsvgCreateRasterizer();
-  doc.pixels = malloc((size_t)width * height * 4);
+  doc.pixels = calloc((size_t)doc.width * doc.height, 4);
 
   for (NSVGshape *s = doc.image->shapes; s; s = s->next) doc.shape_count++;
   doc.shapes = calloc(doc.shape_count, sizeof(SvgShape));
@@ -50,12 +52,23 @@ static SvgDoc svg_load(char *data, int width, int height) {
   return doc;
 }
 
-static SvgShape *svg_shape(SvgDoc *doc, const char *id) {
+static SvgShape *svg_find(SvgDoc *doc, const char *id) {
   for (int i = 0; i < doc->shape_count; i++) {
     if (strcmp(doc->shapes[i].shape->id, id) == 0) return &doc->shapes[i];
   }
-  TraceLog(LOG_FATAL, "JOYSCAN: SVG has no shape with id '%s'", id);
   return NULL;
+}
+
+static SvgShape *svg_shape(SvgDoc *doc, const char *id) {
+  SvgShape *s = svg_find(doc, id);
+  if (s) return s;
+  TraceLog(LOG_FATAL, "JOYSCAN: %s has no shape with id '%s'", doc->name, id);
+  return NULL;
+}
+
+static float svg_radius(const SvgShape *s) {
+  const float *b = s->shape->bounds;
+  return fmaxf(b[2] - b[0], b[3] - b[1]) / 2;
 }
 
 static void svg_reset(SvgDoc *doc) {

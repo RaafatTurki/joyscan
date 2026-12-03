@@ -27,10 +27,10 @@ compile: $(NAME)
 $(NAME): $(OBJ)/main.o $(RAYLIB_LIB) $(SDL_LIB)
 	$(CC) $(LDFLAGS) $< $(LDLIBS) -o $@
 
-$(OBJ)/main.o: $(SRC)/main.c $(GEN)/controller_svg.inc $(GEN)/font_ttf.inc | $(OBJ)
+$(OBJ)/main.o: $(SRC)/main.c $(GEN)/generic_svg.inc $(GEN)/dualsense_svg.inc $(GEN)/font_ttf.inc | $(OBJ)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
-$(GEN)/controller_svg.inc: assets/controller.svg | $(GEN)
+$(GEN)/%_svg.inc: assets/controllers/%.svg | $(GEN)
 	od -An -v -tx1 $< | sed 's/ \([0-9a-f][0-9a-f]\)/0x\1,/g' > $@
 
 $(GEN)/font_ttf.inc: assets/IBMPlexSans-Medium.ttf | $(GEN)

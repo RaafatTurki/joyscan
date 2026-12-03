@@ -45,6 +45,7 @@ typedef struct {
   bool extras;
   bool touchpad;
   bool motion;
+  Vector2 ctrl_size;
 } LayoutPlan;
 
 typedef struct {
@@ -59,6 +60,7 @@ static LayoutPlan layout_plan(int w, int h, const Pads *ps, bool raw_view) {
     .raw = raw_view || !pad->gamepad,
   };
   if (plan.raw) return plan;
+  plan.ctrl_size = controller_size(pad->gamepad);
 
   float width = w - 2 * LAYOUT_PADDING;
   float height = h - plan.tab_strip_height - STATUS_BAR_HEIGHT - plan.output_bar_height - FOOTER_HEIGHT - 2 * LAYOUT_PADDING;
@@ -128,9 +130,10 @@ static Layout layout_compute(int w, int h, LayoutPlan plan) {
 
   float stick_width = STICK_PANEL_WIDTH * plan.stick_scale;
   float sticks_width = plan.stick_scale > 0 ? 2 * (stick_width + LAYOUT_PADDING) : 0;
-  float ctrl_width = fminf(fminf(CTRL_SVG_WIDTH, r.width - sticks_width), r.height * CTRL_SVG_WIDTH / CTRL_SVG_HEIGHT);
+  Vector2 ctrl_size = plan.ctrl_size;
+  float ctrl_width = fminf(fminf(ctrl_size.x, r.width - sticks_width), r.height * ctrl_size.x / ctrl_size.y);
   ctrl_width = fmaxf(ctrl_width, 0);
-  Rectangle controller = center_in(r, ctrl_width, ctrl_width * CTRL_SVG_HEIGHT / CTRL_SVG_WIDTH);
+  Rectangle controller = center_in(r, ctrl_width, ctrl_width * ctrl_size.y / ctrl_size.x);
   l.box[BOX_CONTROLLER] = controller;
 
   if (plan.stick_scale > 0) {
