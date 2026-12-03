@@ -6,11 +6,14 @@
 #include "raylib.h"
 #include "diagnostics.h"
 #include "input.h"
+#include "sensor_panel.h"
 #include "svg.h"
 #include "ui.h"
 
 #define CTRL_RASTER_WIDTH 550
 #define CTRL_MIN_HEIGHT 230
+#define CTRL_TOUCH_RADIUS 15
+#define CTRL_TOUCH_FIT_PASSES 3
 
 static char CTRL_GENERIC_SVG[] = {
 #include "generic_svg.inc"
@@ -196,6 +199,39 @@ static void ctrl_rasterize(CtrlDrawing *d, const CtrlFrame *f) {
   UpdateTexture(d->tex, d->svg.pixels);
 }
 
+static bool ctrl_touch_point(const SvgShape *pad, float u, float v, Vector2 *out) {
+  const float *b = pad->shape->bounds;
+  float inset = CTRL_TOUCH_RADIUS + pad->shape->strokeWidth / 2;
+  Vector2 p = {0, b[1] + inset + v * (b[3] - b[1] - 2 * inset)};
+  for (int pass = 0; pass < CTRL_TOUCH_FIT_PASSES; pass++) {
+    float lo, hi;
+    if (!svg_span(pad, false, p.y, &lo, &hi)) return false;
+    p.x = lo + inset + u * (hi - lo - 2 * inset);
+    if (!svg_span(pad, true, p.x, &lo, &hi)) return false;
+    p.y = lo + inset + v * (hi - lo - 2 * inset);
+  }
+  *out = p;
+  return true;
+}
+
+static void ctrl_draw_touches(const CtrlDrawing *d, SDL_Gamepad *g, Vector2 pos, float scale) {
+  SvgShape *pad = d->buttons[SDL_GAMEPAD_BUTTON_TOUCHPAD];
+  if (!pad || !gamepad_has_touchpad(g)) return;
+  int touchpads = touchpads_shown(g);
+  for (int t = 0; t < touchpads; t++) {
+    for (int i = 0; i < SDL_GetNumGamepadTouchpadFingers(g, t); i++) {
+      bool down = false;
+      float x = 0, y = 0;
+      SDL_GetGamepadTouchpadFinger(g, t, i, &down, &x, &y, NULL);
+      Vector2 p;
+      if (!down || !ctrl_touch_point(pad, (t + x) / touchpads, y, &p)) continue;
+      char name[16];
+      finger_name(name, sizeof(name), touchpads, t, i);
+      draw_finger_dot(name, (Vector2){pos.x + p.x * scale, pos.y + p.y * scale}, CTRL_TOUCH_RADIUS * scale);
+    }
+  }
+}
+
 static void controller_draw(SDL_Gamepad *g, const Vector2 smooth[STICK_COUNT], const Diag *diag, Rectangle area, float alpha) {
   CtrlDrawing *d = ctrl_drawing(g);
   CtrlFrame f;
@@ -217,6 +253,7 @@ static void controller_draw(SDL_Gamepad *g, const Vector2 smooth[STICK_COUNT], c
 
   Vector2 pos = {roundf(area.x), roundf(area.y)};
   DrawTextureEx(d->tex, pos, 0, area.width / d->svg.width, Fade(WHITE, alpha));
+  if (g) ctrl_draw_touches(d, g, pos, area.width / d->svg.image->width);
 }
 
 static void controller_draw_chatter(const Diag *diag, Rectangle area, float y) {

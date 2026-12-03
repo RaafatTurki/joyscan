@@ -1,5 +1,6 @@
 #pragma once
 
+#include <math.h>
 #include <stdio.h>
 #include <SDL3/SDL_gamepad.h>
 #include "raylib.h"
@@ -8,15 +9,16 @@
 #define SENSOR_PANEL_HEIGHT 190
 #define SENSOR_PANEL_GAP 48
 
-#define TOUCHPAD_ASPECT (1920.0f / 1080.0f)
-#define TOUCHPAD_MAX_WIDTH 260
-#define TOUCHPAD_ROUNDNESS 0.25f
-#define TOUCHPAD_DOT_RADIUS 9
 #define TOUCHPADS_SHOWN 2
-#define TOUCHPAD_GAP 12
-#define TOUCHPAD_LABEL_LINES 2
-#define TOUCHPAD_LABEL_HEIGHT 36
-#define TOUCHPAD_LABEL_TEXT_SIZE 14
+
+#define TOUCHPAD_LABEL "Touchpad"
+#define TOUCHPAD_LABEL_GAP 16
+#define FINGER_NAME_WIDTH 30
+#define FINGER_LABEL_GAP 6
+#define FINGER_PAIR_GAP 16
+#define FINGER_COLUMN_GAP 24
+#define FINGER_DOT_RING 2
+#define FINGER_DOT_TEXT_SCALE 1.1f
 
 #define MOTION_WIDTH 340
 #define MOTION_BLOCK_GAP 12
@@ -32,37 +34,83 @@ static bool gamepad_has_motion(SDL_Gamepad *g) {
   return g && (SDL_GamepadHasSensor(g, SDL_SENSOR_GYRO) || SDL_GamepadHasSensor(g, SDL_SENSOR_ACCEL));
 }
 
-static void draw_touchpad(SDL_Gamepad *g, Rectangle box, Rectangle labels) {
-  int touchpads = SDL_min(SDL_GetNumGamepadTouchpads(g), TOUCHPADS_SHOWN);
-  bool clicked = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_TOUCHPAD);
-  float width = (box.width - (touchpads - 1) * TOUCHPAD_GAP) / touchpads;
-  int line = 0;
+static int touchpads_shown(SDL_Gamepad *g) {
+  return SDL_min(SDL_GetNumGamepadTouchpads(g), TOUCHPADS_SHOWN);
+}
+
+static int touchpad_fingers(SDL_Gamepad *g) {
+  int fingers = 0;
+  for (int t = 0; t < touchpads_shown(g); t++) fingers += SDL_GetNumGamepadTouchpadFingers(g, t);
+  return fingers;
+}
+
+static float finger_row_width(void) {
+  float pair = measure_text("x", BAR_ROW_TEXT_SIZE) + FINGER_LABEL_GAP + measure_text("0.00", BAR_ROW_TEXT_SIZE);
+  return FINGER_NAME_WIDTH + 2 * pair + FINGER_PAIR_GAP;
+}
+
+static float touchpad_label_width(void) {
+  return measure_text(TOUCHPAD_LABEL, BAR_ROW_TEXT_SIZE) + TOUCHPAD_LABEL_GAP;
+}
+
+static int fingers_per_line(SDL_Gamepad *g, float max_width) {
+  int fit = (int)floorf((max_width - touchpad_label_width() + FINGER_COLUMN_GAP) / (finger_row_width() + FINGER_COLUMN_GAP) + 0.001f);
+  return SDL_clamp(fit, 1, SDL_max(touchpad_fingers(g), 1));
+}
+
+static Vector2 touchpad_readout_size(SDL_Gamepad *g, float max_width) {
+  int per_line = fingers_per_line(g, max_width);
+  int lines = SDL_max(1, (touchpad_fingers(g) + per_line - 1) / per_line);
+  float width = touchpad_label_width() + per_line * finger_row_width() + (per_line - 1) * FINGER_COLUMN_GAP;
+  return (Vector2){width, lines * BAR_ROW_HEIGHT};
+}
+
+static void finger_name(char *name, size_t size, int touchpads, int t, int i) {
+  if (touchpads > 1) snprintf(name, size, "%c%d", t == 0 ? 'L' : 'R', i + 1);
+  else snprintf(name, size, "%d", i + 1);
+}
+
+static void draw_finger_row(const char *name, bool down, float x, float y, float fx, float fy) {
+  int size = BAR_ROW_TEXT_SIZE;
+  draw_text(name, x, y, size, down ? COLOR_TEXT : COLOR_MUTED);
+  x += FINGER_NAME_WIDTH;
+  if (!down) {
+    draw_text("--", x, y, size, COLOR_MUTED);
+    return;
+  }
+  char text[16];
+  snprintf(text, sizeof(text), "%.2f", fx);
+  x = draw_text_run("x", x, y, size, COLOR_MUTED, FINGER_LABEL_GAP);
+  x = draw_text_run(text, x, y, size, COLOR_TEXT, FINGER_PAIR_GAP);
+  snprintf(text, sizeof(text), "%.2f", fy);
+  x = draw_text_run("y", x, y, size, COLOR_MUTED, FINGER_LABEL_GAP);
+  draw_text(text, x, y, size, COLOR_TEXT);
+}
+
+static void draw_finger_dot(const char *name, Vector2 dot, float radius) {
+  DrawCircleV(dot, radius, COLOR_BG);
+  DrawCircleV(dot, radius - FINGER_DOT_RING, COLOR_PRESS);
+  int size = (int)roundf(radius * FINGER_DOT_TEXT_SCALE);
+  Rectangle area = {dot.x - radius, dot.y, 2 * radius, 0};
+  draw_text_centered(name, area, dot.y - size / 2.0f, size, COLOR_BG);
+}
+
+static void draw_touchpad(SDL_Gamepad *g, Rectangle box) {
+  int touchpads = touchpads_shown(g);
+  int per_line = fingers_per_line(g, box.width);
+  float left = box.x + touchpad_label_width();
+  int k = 0;
+  draw_text(TOUCHPAD_LABEL, box.x, box.y, BAR_ROW_TEXT_SIZE, COLOR_MUTED);
 
   for (int t = 0; t < touchpads; t++) {
-    Rectangle pad = {box.x + t * (width + TOUCHPAD_GAP), box.y, width, box.height};
-    DrawRectangleRounded(pad, TOUCHPAD_ROUNDNESS, 12, COLOR_BG);
-    DrawRectangleRoundedLinesEx(pad, TOUCHPAD_ROUNDNESS, 12, 2, clicked ? COLOR_PRESS : COLOR_OUTLINE);
-
-    int fingers = SDL_GetNumGamepadTouchpadFingers(g, t);
-    for (int i = 0; i < fingers; i++) {
+    for (int i = 0; i < SDL_GetNumGamepadTouchpadFingers(g, t); i++, k++) {
       bool down = false;
-      float x, y;
+      float x = 0, y = 0;
       SDL_GetGamepadTouchpadFinger(g, t, i, &down, &x, &y, NULL);
-      if (down) {
-        Vector2 dot = {pad.x + x * pad.width, pad.y + y * pad.height};
-        DrawCircleV(dot, TOUCHPAD_DOT_RADIUS, COLOR_PRESS);
-        DrawCircleLinesV(dot, TOUCHPAD_DOT_RADIUS, COLOR_OUTLINE);
-      }
-      if (line == TOUCHPAD_LABEL_LINES) continue;
-
       char name[16];
-      if (touchpads > 1) snprintf(name, sizeof(name), "%c%d", t == 0 ? 'L' : 'R', i + 1);
-      else snprintf(name, sizeof(name), "P%d", i + 1);
-      char text[64];
-      if (down) snprintf(text, sizeof(text), "%s  x:%.2f y:%.2f", name, x, y);
-      else snprintf(text, sizeof(text), "%s  --", name);
-      draw_text_centered(text, labels, labels.y + line * (TOUCHPAD_LABEL_TEXT_SIZE + 2), TOUCHPAD_LABEL_TEXT_SIZE, COLOR_TEXT);
-      line++;
+      finger_name(name, sizeof(name), touchpads, t, i);
+      float row_x = left + (k % per_line) * (finger_row_width() + FINGER_COLUMN_GAP);
+      draw_finger_row(name, down, row_x, box.y + (k / per_line) * BAR_ROW_HEIGHT, x, y);
     }
   }
 }
@@ -78,8 +126,8 @@ static float draw_sensor_block(SDL_Gamepad *g, SDL_SensorType type, const char *
   return y + MOTION_BLOCK_GAP;
 }
 
-static void sensor_panel_draw(SDL_Gamepad *g, Rectangle touchpad, Rectangle touchpad_labels, Rectangle motion) {
-  if (touchpad.width > 0) draw_touchpad(g, touchpad, touchpad_labels);
+static void sensor_panel_draw(SDL_Gamepad *g, Rectangle touchpad, Rectangle motion) {
+  if (touchpad.width > 0) draw_touchpad(g, touchpad);
   if (motion.width > 0) {
     float y = draw_sensor_block(g, SDL_SENSOR_GYRO, "Gyro (deg/s)", RAD2DEG, GYRO_RANGE, "%+.1f", motion, motion.y);
     draw_sensor_block(g, SDL_SENSOR_ACCEL, "Accel (g)", 1 / SDL_STANDARD_GRAVITY, ACCEL_RANGE, "%+.3f", motion, y);

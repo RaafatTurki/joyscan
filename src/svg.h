@@ -71,6 +71,32 @@ static float svg_radius(const SvgShape *s) {
   return fmaxf(b[2] - b[0], b[3] - b[1]) / 2;
 }
 
+#define SVG_SPAN_STEPS 16
+
+static bool svg_span(const SvgShape *s, bool vertical, float at, float *lo, float *hi) {
+  *lo = INFINITY;
+  *hi = -INFINITY;
+  for (NSVGpath *p = s->shape->paths; p; p = p->next) {
+    for (int i = 0; i + 3 < p->npts; i += 3) {
+      const float *f = &p->pts[i * 2];
+      Vector2 c[4] = {{f[0], f[1]}, {f[2], f[3]}, {f[4], f[5]}, {f[6], f[7]}};
+      Vector2 prev = c[0];
+      for (int k = 1; k <= SVG_SPAN_STEPS; k++) {
+        Vector2 pt = GetSplinePointBezierCubic(c[0], c[1], c[2], c[3], (float)k / SVG_SPAN_STEPS);
+        float a0 = vertical ? prev.x : prev.y, a1 = vertical ? pt.x : pt.y;
+        float b0 = vertical ? prev.y : prev.x, b1 = vertical ? pt.y : pt.x;
+        if ((a0 <= at) != (a1 <= at)) {
+          float v = b0 + (at - a0) * (b1 - b0) / (a1 - a0);
+          *lo = fminf(*lo, v);
+          *hi = fmaxf(*hi, v);
+        }
+        prev = pt;
+      }
+    }
+  }
+  return *lo <= *hi;
+}
+
 static void svg_reset(SvgDoc *doc) {
   for (SvgShape *s = doc->shapes; s < doc->shapes + doc->shape_count; s++) {
     s->shape->fill = s->fill;

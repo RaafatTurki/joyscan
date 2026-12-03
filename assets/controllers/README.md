@@ -90,7 +90,7 @@ Add these when the controller has the input.
 
 | id | Shape | SDL input |
 | --- | --- | --- |
-| `Touchpad` | Touchpad surface | `TOUCHPAD` |
+| `Touchpad` | Touchpad surface. joyscan draws finger positions inside it, so a controller with a touchpad needs it | `TOUCHPAD`, finger positions |
 | `Misc1` | Mute, Share or Capture button | `MISC1` |
 | `LPaddle1` `RPaddle1` `LPaddle2` `RPaddle2` | Back paddles | `LEFT_PADDLE1` `RIGHT_PADDLE1` `LEFT_PADDLE2` `RIGHT_PADDLE2` |
 

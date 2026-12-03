@@ -13,7 +13,6 @@
 #define LAYOUT_PADDING 30
 #define STICK_PANEL_MIN_SCALE 0.6f
 #define STICK_PANEL_MIN_CTRL_WIDTH 250
-#define TOUCHPAD_LABEL_GAP 4
 
 #define FOOTER_TEXT_SIZE 14
 #define FOOTER_MARGIN 10
@@ -22,7 +21,7 @@
 
 #define LAYOUT_BOXES(X) \
   X(TAB_STRIP) X(STATUS_BAR) X(OUTPUT_BAR) X(STICK_LEFT) X(STICK_RIGHT) X(CONTROLLER) X(EXTRAS) \
-  X(TOUCHPAD) X(TOUCHPAD_LABELS) X(MOTION) X(RAW)
+  X(TOUCHPAD) X(MOTION) X(RAW)
 
 typedef enum {
 #define X(name) BOX_##name,
@@ -45,6 +44,8 @@ typedef struct {
   bool extras;
   bool touchpad;
   bool motion;
+  float touchpad_width;
+  float sensor_height;
   Vector2 ctrl_size;
 } LayoutPlan;
 
@@ -65,14 +66,22 @@ static LayoutPlan layout_plan(int w, int h, const Pads *ps, bool raw_view) {
   float width = w - 2 * LAYOUT_PADDING;
   float height = h - plan.tab_strip_height - STATUS_BAR_HEIGHT - plan.output_bar_height - FOOTER_HEIGHT - 2 * LAYOUT_PADDING;
 
-  plan.extras = controller_has_extras(pad->gamepad);
+  SDL_Gamepad *g = pad->gamepad;
+  plan.extras = controller_has_extras(g);
   if (plan.extras) height -= EXTRAS_HEIGHT + LAYOUT_PADDING;
 
-  if (height - SENSOR_PANEL_HEIGHT - LAYOUT_PADDING >= CTRL_MIN_HEIGHT) {
-    plan.motion = gamepad_has_motion(pad->gamepad) && MOTION_WIDTH <= width;
-    float touchpad_width = TOUCHPAD_MAX_WIDTH + (plan.motion ? SENSOR_PANEL_GAP + MOTION_WIDTH : 0);
-    plan.touchpad = gamepad_has_touchpad(pad->gamepad) && touchpad_width <= width;
-    if (plan.touchpad || plan.motion) height -= SENSOR_PANEL_HEIGHT + LAYOUT_PADDING;
+  bool has_touchpad = gamepad_has_touchpad(g);
+  bool has_motion = gamepad_has_motion(g);
+  float motion_width = has_motion && MOTION_WIDTH <= width ? SENSOR_PANEL_GAP + MOTION_WIDTH : 0;
+  Vector2 readout = has_touchpad ? touchpad_readout_size(g, width - motion_width) : (Vector2){0};
+  float touchpad_width = readout.x;
+  float sensor_height = fmaxf(SENSOR_PANEL_HEIGHT, readout.y);
+  if (height - sensor_height - LAYOUT_PADDING >= CTRL_MIN_HEIGHT) {
+    plan.motion = has_motion && MOTION_WIDTH <= width;
+    plan.touchpad = has_touchpad && touchpad_width + (plan.motion ? SENSOR_PANEL_GAP + MOTION_WIDTH : 0) <= width;
+    plan.touchpad_width = plan.touchpad ? touchpad_width : 0;
+    plan.sensor_height = plan.touchpad ? sensor_height : SENSOR_PANEL_HEIGHT;
+    if (plan.touchpad || plan.motion) height -= plan.sensor_height + LAYOUT_PADDING;
   }
 
   float by_width = (width - STICK_PANEL_MIN_CTRL_WIDTH - 2 * LAYOUT_PADDING) / (2 * STICK_PANEL_WIDTH);
@@ -98,18 +107,12 @@ static Rectangle center_in(Rectangle r, float w, float h) {
 }
 
 static void layout_sensors(Layout *l, Rectangle row, LayoutPlan plan) {
-  float touchpad_height = TOUCHPAD_MAX_WIDTH / TOUCHPAD_ASPECT;
-  float touchpad_width = plan.touchpad ? TOUCHPAD_MAX_WIDTH : 0;
+  float touchpad_width = plan.touchpad_width;
   float motion_width = plan.motion ? MOTION_WIDTH : 0;
   float gap = plan.touchpad && plan.motion ? SENSOR_PANEL_GAP : 0;
   float x = row.x + (row.width - touchpad_width - gap - motion_width) / 2;
 
-  if (plan.touchpad) {
-    Rectangle column = {x, row.y, TOUCHPAD_MAX_WIDTH, row.height};
-    column = center_in(column, TOUCHPAD_MAX_WIDTH, touchpad_height + TOUCHPAD_LABEL_GAP + TOUCHPAD_LABEL_HEIGHT);
-    l->box[BOX_TOUCHPAD] = cut_top(&column, touchpad_height);
-    l->box[BOX_TOUCHPAD_LABELS] = (Rectangle){column.x, column.y + TOUCHPAD_LABEL_GAP, column.width, TOUCHPAD_LABEL_HEIGHT};
-  }
+  if (plan.touchpad) l->box[BOX_TOUCHPAD] = (Rectangle){x, row.y, touchpad_width, row.height};
   if (plan.motion) l->box[BOX_MOTION] = (Rectangle){x + touchpad_width + gap, row.y, MOTION_WIDTH, row.height};
 }
 
@@ -125,7 +128,7 @@ static Layout layout_compute(int w, int h, LayoutPlan plan) {
     l.box[BOX_RAW] = center_in(r, fminf(r.width, RAW_MAX_WIDTH), r.height);
     return l;
   }
-  if (plan.touchpad || plan.motion) layout_sensors(&l, cut_bottom(&r, SENSOR_PANEL_HEIGHT, LAYOUT_PADDING), plan);
+  if (plan.touchpad || plan.motion) layout_sensors(&l, cut_bottom(&r, plan.sensor_height, LAYOUT_PADDING), plan);
   if (plan.extras) l.box[BOX_EXTRAS] = cut_bottom(&r, EXTRAS_HEIGHT, LAYOUT_PADDING);
 
   float stick_width = STICK_PANEL_WIDTH * plan.stick_scale;
