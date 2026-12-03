@@ -2,10 +2,13 @@
 
 #include <stdio.h>
 #include <SDL3/SDL_error.h>
+#include <SDL3/SDL_gamepad.h>
+#include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_joystick.h>
 #include <SDL3/SDL_properties.h>
 #include "raylib.h"
 #include "raygui.h"
+#include "controller.h"
 #include "pads.h"
 #include "ui.h"
 
@@ -23,6 +26,13 @@ static const Color LED_COLORS[] = {
   {0, 160, 255, 255}, {0, 0, 255, 255}, {200, 0, 255, 255}, {255, 255, 255, 255},
 };
 
+static const Color PS_PLAYER_COLORS[] = {
+  {0, 0, 255, 255}, {255, 0, 0, 255}, {0, 255, 0, 255}, {255, 0, 255, 255},
+  {255, 128, 0, 255}, {0, 255, 255, 255}, {255, 255, 255, 255},
+};
+
+static const unsigned PS5_PLAYER_LIGHTS[] = {0x04, 0x0A, 0x15, 0x1B, 0x1F, 0x11, 0x0E};
+
 typedef struct {
   char error[128];
   double error_until;
@@ -34,6 +44,23 @@ static bool pad_cap(const Pad *pad, const char *property) {
 
 static bool pad_has_led(const Pad *pad) {
   return pad_cap(pad, SDL_PROP_JOYSTICK_CAP_RGB_LED_BOOLEAN) || pad_cap(pad, SDL_PROP_JOYSTICK_CAP_MONO_LED_BOOLEAN);
+}
+
+static CtrlLights pad_lights(const Pad *pad) {
+  CtrlLights lights = {0};
+  if (!pad->gamepad) return lights;
+  SDL_GamepadType type = SDL_GetRealGamepadType(pad->gamepad);
+  bool playstation = type == SDL_GAMEPAD_TYPE_PS4 || type == SDL_GAMEPAD_TYPE_PS5;
+  int player = SDL_GetJoystickPlayerIndex(pad->joy);
+
+  if (pad->led >= 0) lights.bar = LED_COLORS[pad->led];
+  else if (playstation && pad_cap(pad, SDL_PROP_JOYSTICK_CAP_RGB_LED_BOOLEAN)) lights.bar = PS_PLAYER_COLORS[player < 0 ? 0 : player % ARRAY_LEN(PS_PLAYER_COLORS)];
+
+  bool player_leds = type == SDL_GAMEPAD_TYPE_PS5 && pad_cap(pad, SDL_PROP_JOYSTICK_CAP_PLAYER_LED_BOOLEAN);
+  if (player_leds && player >= 0 && SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI_PS5_PLAYER_LED, true)) {
+    lights.player = PS5_PLAYER_LIGHTS[player % ARRAY_LEN(PS5_PLAYER_LIGHTS)];
+  }
+  return lights;
 }
 
 static float output_bar_height(const Pad *pad) {

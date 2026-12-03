@@ -51,6 +51,7 @@ so the drawing would look different in the app than in an editor.
 - Draw all line art as strokes with `stroke-width="3"`, round caps and joins.
   joyscan recolours every stroke to its outline colour.
 - Fills are not recoloured. Leave every shape unfilled (`fill="none"`).
+  joyscan fills `LightBar` itself.
 - For solid dots, draw a stroked circle whose radius is half the dot's radius,
   with a stroke as wide as the dot's radius.
 - Leave at least 6 units between parallel lines, or they merge once
@@ -93,6 +94,8 @@ Add these when the controller has the input.
 | `Touchpad` | Touchpad surface. joyscan draws finger positions inside it, so a controller with a touchpad needs it | `TOUCHPAD`, finger positions |
 | `Misc1` | Mute, Share or Capture button | `MISC1` |
 | `LPaddle1` `RPaddle1` `LPaddle2` `RPaddle2` | Back paddles | `LEFT_PADDLE1` `RIGHT_PADDLE1` `LEFT_PADDLE2` `RIGHT_PADDLE2` |
+| `LightBar` | Light bar area, closed, with `stroke="none"`. joyscan fills it with the light's current colour | RGB LED |
+| `PlayerLED1` … `PlayerLED5` | Player LEDs, left to right, as short strokes. joyscan draws lit ones in white | player LEDs |
 
 ## Pressable shapes
 

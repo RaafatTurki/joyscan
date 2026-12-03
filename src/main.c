@@ -77,7 +77,7 @@ static void draw_no_controller(int w, int h) {
   float ctrl_width = fminf(fminf(ctrl_size.x, w * 0.5f), max_height * ctrl_size.x / ctrl_size.y);
   float ctrl_height = ctrl_width * ctrl_size.y / ctrl_size.x;
   float top = (h - FOOTER_HEIGHT - ctrl_height - NO_CONTROLLER_TEXT_HEIGHT) / 2;
-  if (ctrl_width > 0) controller_draw(NULL, NULL, NULL, (Rectangle){(w - ctrl_width) / 2, top, ctrl_width, ctrl_height}, 0.35f);
+  if (ctrl_width > 0) controller_draw(NULL, NULL, NULL, NULL, (Rectangle){(w - ctrl_width) / 2, top, ctrl_width, ctrl_height}, 0.35f);
 
   Rectangle screen = {0, 0, (float)w, (float)h};
   float text_y = top + ctrl_height + 30;
@@ -97,7 +97,8 @@ static void draw_current_pad(Pads *pads, OutputBar *output_bar, int w, int h) {
       for (int i = 0; i < STICK_COUNT; i++) stick_panel_draw(pad, i, layout.box[BOX_STICK_LEFT + i]);
     }
     Rectangle ctrl_box = layout.box[BOX_CONTROLLER];
-    controller_draw(pad->gamepad, pad->smooth, &pad->diag, ctrl_box, 1);
+    CtrlLights lights = pad_lights(pad);
+    controller_draw(pad->gamepad, pad->smooth, &pad->diag, &lights, ctrl_box, 1);
     controller_draw_chatter(&pad->diag, ctrl_box, ctrl_box.y + ctrl_box.height - BAR_ROW_TEXT_SIZE);
     if (plan.extras) controller_draw_extras(pad->gamepad, &pad->diag, layout.box[BOX_EXTRAS]);
     sensor_panel_draw(pad->gamepad, layout.box[BOX_TOUCHPAD], layout.box[BOX_MOTION]);
@@ -124,9 +125,10 @@ static void draw_osd(const Pads *pads) {
   ClearBackground(BLANK);
   if (pads->current < 0) return;
   const Pad *pad = &pads->pad[pads->current];
+  CtrlLights lights = pad_lights(pad);
   Vector2 size = controller_size(pad->gamepad);
   float w = (float)GetScreenWidth(), h = w * size.y / size.x;
-  controller_draw(pad->gamepad, pad->smooth, NULL, (Rectangle){0, GetScreenHeight() - h, w, h}, 1);
+  controller_draw(pad->gamepad, pad->smooth, NULL, &lights, (Rectangle){0, GetScreenHeight() - h, w, h}, 1);
 }
 
 static void open_osd_window(void) {

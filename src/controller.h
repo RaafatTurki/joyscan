@@ -78,11 +78,19 @@ static const struct {
 #define CTRL_TRIGGER_LEVELS 64
 #define CTRL_SUBPIXELS 4
 
+#define CTRL_PLAYER_LEDS 5
+
+typedef struct {
+  Color bar;
+  unsigned player;
+} CtrlLights;
+
 typedef struct {
   bool press[SDL_GAMEPAD_BUTTON_COUNT];
   bool chatter[SDL_GAMEPAD_BUTTON_COUNT];
   int trigger_level[STICK_COUNT];
   int stick_subpx[STICK_COUNT][2];
+  CtrlLights lights;
 } CtrlFrame;
 
 typedef struct {
@@ -93,6 +101,8 @@ typedef struct {
     SvgShape *body, *dot, *trigger;
     float slide;
   } sticks[STICK_COUNT];
+  SvgShape *light_bar;
+  SvgShape *player_leds[CTRL_PLAYER_LEDS];
   CtrlFrame shown;
   bool rasterized;
 } CtrlDrawing;
@@ -131,6 +141,12 @@ static void ctrl_load(CtrlDrawing *d, const char *name, char *data, Color bg) {
     style_pressable(d->sticks[i].body);
     style_pressable(d->sticks[i].trigger);
     svg_hide(d->sticks[i].dot);
+  }
+  d->light_bar = svg_find(&d->svg, "LightBar");
+  for (int i = 0; i < CTRL_PLAYER_LEDS; i++) {
+    char id[16];
+    snprintf(id, sizeof(id), "PlayerLED%d", i + 1);
+    d->player_leds[i] = svg_find(&d->svg, id);
   }
   svg_commit(&d->svg);
 }
@@ -195,6 +211,12 @@ static void ctrl_rasterize(CtrlDrawing *d, const CtrlFrame *f) {
     }
   }
 
+  Color bar = f->lights.bar;
+  if (d->light_bar && (bar.r || bar.g || bar.b)) svg_set_fill(d->light_bar, bar);
+  for (int i = 0; i < CTRL_PLAYER_LEDS; i++) {
+    if (d->player_leds[i] && (f->lights.player & (1u << i))) svg_set_stroke(d->player_leds[i], COLOR_PRESS);
+  }
+
   svg_rasterize(&d->svg);
   UpdateTexture(d->tex, d->svg.pixels);
 }
@@ -232,10 +254,11 @@ static void ctrl_draw_touches(const CtrlDrawing *d, SDL_Gamepad *g, Vector2 pos,
   }
 }
 
-static void controller_draw(SDL_Gamepad *g, const Vector2 smooth[STICK_COUNT], const Diag *diag, Rectangle area, float alpha) {
+static void controller_draw(SDL_Gamepad *g, const Vector2 smooth[STICK_COUNT], const Diag *diag, const CtrlLights *lights, Rectangle area, float alpha) {
   CtrlDrawing *d = ctrl_drawing(g);
   CtrlFrame f;
   memset(&f, 0, sizeof(f));
+  if (lights) f.lights = *lights;
   for (int i = 0; g && i < SDL_GAMEPAD_BUTTON_COUNT; i++) f.press[i] = SDL_GetGamepadButton(g, i);
   for (int i = 0; g && i < STICK_COUNT; i++) {
     f.trigger_level[i] = (int)lroundf(gamepad_trigger(g, &STICKS[i]) * CTRL_TRIGGER_LEVELS);
