@@ -142,6 +142,17 @@ static void draw_label_value(const char *label, const char *fmt, float value, fl
   draw_text_right(text, right, y, size, COLOR_TEXT);
 }
 
+static void draw_label_pair(const char *label, const char *fmt, float value, float center_x, float y, int size) {
+  char text[16];
+  snprintf(text, sizeof(text), fmt, 0.0f);
+  float label_width = measure_text(label, size) + size / 3.0f;
+  float value_width = measure_text(text, size);
+  float x = center_x - (label_width + value_width) / 2;
+  snprintf(text, sizeof(text), fmt, value);
+  draw_text(label, x, y, size, COLOR_MUTED);
+  draw_text_right(text, x + label_width + value_width, y, size, COLOR_TEXT);
+}
+
 static float draw_bar_row(const char *label, float value, float range, const char *fmt, Rectangle bounds, float y, float label_width) {
   draw_label_value(label, fmt, value, bounds.x, bounds.x + bounds.width, y, BAR_ROW_TEXT_SIZE);
   draw_center_bar(bar_row_bar(bounds, y, label_width), value, range);

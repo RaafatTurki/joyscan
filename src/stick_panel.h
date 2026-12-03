@@ -10,11 +10,12 @@
 #include "ui.h"
 
 #define STICK_PANEL_WIDTH 200
-#define STICK_PANEL_HEIGHT 330
+#define STICK_PANEL_HEIGHT 320
 #define STICK_PLOT_SIZE 180
 #define STICK_DOT_RADIUS 6
 #define STICK_GAP 8
-#define STICK_SMALL_TEXT_SIZE 14
+#define STICK_VALUE_TEXT_SIZE 18
+#define STICK_SMALL_TEXT_SIZE 15
 #define TRIGGER_BAR_HEIGHT 12
 
 static Vector2 stick_trace_point(Vector2 center, float radius, const float *trace, int bin) {
@@ -73,27 +74,38 @@ static void stick_panel_draw(const Pad *pad, int stick, Rectangle bounds) {
   const StickRest *rest = &pad->diag.rest[stick];
   const AxisRange *travel = &pad->diag.axes[s->trigger];
   float scale = bounds.width / STICK_PANEL_WIDTH;
-  int text_size = (int)(BODY_TEXT_SIZE * scale);
-  int small_size = (int)(STICK_SMALL_TEXT_SIZE * scale);
+  int title_size = BAR_ROW_TEXT_SIZE;
+  int value_size = text_size(STICK_VALUE_TEXT_SIZE * scale);
+  int small_size = text_size(STICK_SMALL_TEXT_SIZE * scale);
   float gap = STICK_GAP * scale;
   Vector2 pos = gamepad_stick(g, s);
 
-  float y = bounds.y;
-  draw_text_centered(s->name, bounds, y, text_size, COLOR_TEXT);
-  y += text_size + gap;
-
   float plot_size = STICK_PLOT_SIZE * scale;
-  Rectangle plot = {bounds.x + (bounds.width - plot_size) / 2, y, plot_size, plot_size};
+  float plot_x = bounds.x + (bounds.width - plot_size) / 2;
+  char info[48];
+
+  float y = bounds.y;
+  Rectangle trigger_row = {plot_x, y, plot_size, (float)value_size};
+  draw_trigger_meter(s->trigger_name, gamepad_trigger(g, s), travel, trigger_row, value_size, scale);
+  y += value_size + gap / 2;
+
+  if (axis_range_seen(travel)) snprintf(info, sizeof(info), "travel %.3f - %.3f", travel->min, travel->max);
+  else snprintf(info, sizeof(info), "pull to measure travel");
+  y = draw_note(info, bounds, y, small_size, COLOR_MUTED, gap * 1.5f);
+
+  draw_text_centered(s->name, bounds, y, title_size, COLOR_MUTED);
+  y += title_size + gap;
+
+  Rectangle plot = {plot_x, y, plot_size, plot_size};
   float deadzone = rest->rested ? stick_rest_deadzone(rest) : 0;
   draw_stick_plot(plot, pos, SDL_GetGamepadButton(g, s->thumb), trace, deadzone, scale);
   y += plot_size + gap;
 
   float mid = plot.x + plot.width / 2;
-  draw_label_value("X", "%+.3f", pos.x, plot.x, mid - gap, y, text_size);
-  draw_label_value("Y", "%+.3f", pos.y, mid + gap, plot.x + plot.width, y, text_size);
-  y += text_size + gap / 2;
+  draw_label_pair("X", "%+.3f", pos.x, (plot.x + mid) / 2, y, value_size);
+  draw_label_pair("Y", "%+.3f", pos.y, (mid + plot.x + plot.width) / 2, y, value_size);
+  y += value_size + gap / 2;
 
-  char info[48];
   float error = stick_trace_circularity_error(trace);
   if (error < 0) snprintf(info, sizeof(info), "rotate stick to trace range");
   else snprintf(info, sizeof(info), "circularity error %.1f%%", error * 100);
@@ -107,13 +119,5 @@ static void stick_panel_draw(const Pad *pad, int stick, Rectangle bounds) {
     snprintf(info, sizeof(info), "drift %.3f  deadzone %.2f", drift, deadzone);
     if (drift > DRIFT_WARN) drift_color = COLOR_WARN;
   }
-  y = draw_note(info, bounds, y, small_size, drift_color, gap * 1.5f);
-
-  Rectangle trigger_row = {plot.x, y, plot.width, (float)text_size};
-  draw_trigger_meter(s->trigger_name, gamepad_trigger(g, s), travel, trigger_row, text_size, scale);
-  y += text_size + gap / 2;
-
-  if (axis_range_seen(travel)) snprintf(info, sizeof(info), "travel %.3f - %.3f", travel->min, travel->max);
-  else snprintf(info, sizeof(info), "pull to measure travel");
-  draw_note(info, bounds, y, small_size, COLOR_MUTED, 0);
+  draw_note(info, bounds, y, small_size, drift_color, 0);
 }
