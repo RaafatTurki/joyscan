@@ -14,13 +14,11 @@
 #include "pads.h"
 #include "ui.h"
 
-#define PANEL_WIDTH 300
+#define PANEL_WIDTH 330
 #define PANEL_PADDING 20
 #define PANEL_SECTION_GAP 34
 #define PANEL_ROW_GAP 14
 #define PANEL_LABEL_GAP 8
-#define PANEL_TEXT_SIZE BAR_ROW_TEXT_SIZE
-#define PANEL_NOTE_SIZE 14
 #define PANEL_TITLE_RULE_GAP 10
 #define PANEL_SCROLL_STEP 40
 #define PANEL_SCROLLBAR_WIDTH 3
@@ -35,12 +33,15 @@
 #define SLIDER_HANDLE_RADIUS 7
 #define SLIDER_HEIGHT 16
 #define STRIP_HEIGHT 14
-#define ROW_LABEL_WIDTH 108
-#define ROW_VALUE_WIDTH 48
+#define ROW_LABEL_WIDTH 124
+#define ROW_VALUE_WIDTH 54
 #define STRIP_HANDLE_WIDTH 4
 #define HUE_SEGMENTS 6
 #define PATTERN_COLUMNS 3
 #define LOOP_BUTTON_WIDTH 76
+#define PLAYER_DOT_RADIUS 3
+#define PLAYER_DOT_OFF_RADIUS 1.5f
+#define PLAYER_DOT_SPACING 7
 #define PANEL_MIN_MAIN_WIDTH 560
 
 static const Color LIGHT_SWATCHES[] = {
@@ -54,6 +55,13 @@ static const Color PS_PLAYER_COLORS[] = {
 };
 
 static const unsigned PS5_PLAYER_LIGHTS[] = {0x04, 0x0A, 0x15, 0x1B, 0x1F, 0x11, 0x0E};
+
+static const unsigned PLAYER_LED_PATTERNS[] = {0x00, 0x04, 0x0A, 0x15, 0x1B, 0x1F};
+
+static const char *const PLAYER_LED_LEVEL_NAMES[] = {"Low", "Mid", "High"};
+static const PlayerLedLevel PLAYER_LED_LEVELS[] = {PLAYER_LED_LOW, PLAYER_LED_MEDIUM, PLAYER_LED_HIGH};
+static const float PLAYER_LED_DIM[PLAYER_LED_LEVEL_COUNT] = {[PLAYER_LED_HIGH] = 0, [PLAYER_LED_MEDIUM] = 0.2f, [PLAYER_LED_LOW] = 0.4f};
+static const char *const PLAYER_LED_TRANSITIONS[] = {"Instant", "Fade"};
 
 static const char *RUMBLE_MOTOR_NAMES[RUMBLE_MOTOR_COUNT] = {"Strong", "Weak", "Left trigger", "Right trigger"};
 
@@ -86,6 +94,10 @@ static bool pad_has_rumble(const Pad *pad) {
   return pad_cap(pad, SDL_PROP_JOYSTICK_CAP_RUMBLE_BOOLEAN) || pad_cap(pad, SDL_PROP_JOYSTICK_CAP_TRIGGER_RUMBLE_BOOLEAN);
 }
 
+static bool pad_has_player_leds(const Pad *pad) {
+  return pad->gamepad && SDL_GetRealGamepadType(pad->gamepad) == SDL_GAMEPAD_TYPE_PS5 && pad_cap(pad, SDL_PROP_JOYSTICK_CAP_PLAYER_LED_BOOLEAN);
+}
+
 static CtrlLights pad_lights(const Pad *pad) {
   CtrlLights lights = {0};
   if (!pad->gamepad) return lights;
@@ -96,10 +108,11 @@ static CtrlLights pad_lights(const Pad *pad) {
   if (pad->out.light.set) lights.bar = pad->out.light.color;
   else if (playstation && pad_cap(pad, SDL_PROP_JOYSTICK_CAP_RGB_LED_BOOLEAN)) lights.bar = PS_PLAYER_COLORS[player < 0 ? 0 : player % ARRAY_LEN(PS_PLAYER_COLORS)];
 
-  bool player_leds = type == SDL_GAMEPAD_TYPE_PS5 && pad_cap(pad, SDL_PROP_JOYSTICK_CAP_PLAYER_LED_BOOLEAN);
-  if (player_leds && player >= 0 && SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI_PS5_PLAYER_LED, true)) {
-    lights.player = PS5_PLAYER_LIGHTS[player % ARRAY_LEN(PS5_PLAYER_LIGHTS)];
-  }
+  if (!pad_has_player_leds(pad)) return lights;
+  const PlayerLeds *p = &pad->out.player_leds;
+  if (p->level_set) lights.player_dim = PLAYER_LED_DIM[p->level];
+  if (p->set) lights.player = p->mask;
+  else if (player >= 0 && SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI_PS5_PLAYER_LED, true)) lights.player = PS5_PLAYER_LIGHTS[player % ARRAY_LEN(PS5_PLAYER_LIGHTS)];
   return lights;
 }
 
@@ -119,6 +132,7 @@ static void controls_update(ControlsPanel *cp, Pads *ps) {
     bool triggers = pad_cap(pad, SDL_PROP_JOYSTICK_CAP_TRIGGER_RUMBLE_BOOLEAN);
     if (!rumble_update(&pad->out.rumble, pad->joy, triggers, now)) panel_error(cp, "Rumble failed");
     if (!light_update(&pad->out.light, pad->joy, now)) panel_error(cp, "Light bar failed");
+    if (!player_leds_update(&pad->out.player_leds, pad->joy)) panel_error(cp, "Player LEDs failed");
   }
   char address[BT_ADDRESS_SIZE];
   int code = 0;
@@ -148,7 +162,7 @@ static bool panel_button(ControlsPanel *cp, Rectangle r, const char *label, Butt
   else if (hover && IsMouseButtonDown(MOUSE_BUTTON_LEFT)) DrawRectangleRounded(r, BUTTON_ROUNDNESS, 8, COLOR_OUTLINE);
   if (progress > 0) DrawRectangleRounded((Rectangle){r.x, r.y, r.width * progress, r.height}, BUTTON_ROUNDNESS, 8, Fade(COLOR_PRESS, 0.2f));
   DrawRectangleRoundedLinesEx(r, BUTTON_ROUNDNESS, 8, BUTTON_BORDER, border);
-  draw_text_centered(label, r, r.y + (r.height - PANEL_TEXT_SIZE) / 2.0f, PANEL_TEXT_SIZE, text);
+  draw_text_centered(label, r, r.y + (r.height - TEXT_NORMAL) / 2.0f, TEXT_NORMAL, text);
   return hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
 }
 
@@ -246,31 +260,31 @@ static float draw_wrapped(const char *text, float x, float y, float width, int s
 }
 
 static float panel_title(const char *title, Rectangle area, float y) {
-  draw_text(title, area.x, y, PANEL_TEXT_SIZE, COLOR_MUTED);
-  float rule_x = area.x + measure_text(title, PANEL_TEXT_SIZE) + PANEL_TITLE_RULE_GAP;
-  DrawLineEx((Vector2){rule_x, y + PANEL_TEXT_SIZE / 2.0f}, (Vector2){area.x + area.width, y + PANEL_TEXT_SIZE / 2.0f}, 1, COLOR_OUTLINE);
-  return y + PANEL_TEXT_SIZE + PANEL_ROW_GAP;
+  draw_text(title, area.x, y, TEXT_NORMAL, COLOR_MUTED);
+  float rule_x = area.x + measure_text(title, TEXT_NORMAL) + PANEL_TITLE_RULE_GAP;
+  DrawLineEx((Vector2){rule_x, y + TEXT_NORMAL / 2.0f}, (Vector2){area.x + area.width, y + TEXT_NORMAL / 2.0f}, 1, COLOR_OUTLINE);
+  return y + TEXT_NORMAL + PANEL_ROW_GAP;
 }
 
 static float panel_label(const char *label, const char *value, Rectangle area, float y) {
-  draw_text(label, area.x, y, PANEL_TEXT_SIZE, COLOR_TEXT);
-  if (value) draw_text_right(value, area.x + area.width, y, PANEL_TEXT_SIZE, COLOR_MUTED);
-  return y + PANEL_TEXT_SIZE + PANEL_LABEL_GAP;
+  draw_text(label, area.x, y, TEXT_NORMAL, COLOR_TEXT);
+  if (value) draw_text_right(value, area.x + area.width, y, TEXT_NORMAL, COLOR_MUTED);
+  return y + TEXT_NORMAL + PANEL_LABEL_GAP;
 }
 
 static Rectangle panel_row_rect(Rectangle area, float y, float height, float inset) {
   float width = area.width - ROW_LABEL_WIDTH - ROW_VALUE_WIDTH - 2 * inset;
-  return (Rectangle){area.x + ROW_LABEL_WIDTH + inset, y + (PANEL_TEXT_SIZE - height) / 2.0f, width, height};
+  return (Rectangle){area.x + ROW_LABEL_WIDTH + inset, y + (TEXT_NORMAL - height) / 2.0f, width, height};
 }
 
 static float panel_slider_row(ControlsPanel *cp, const char *label, const char *value, Rectangle area, float y, float *v, float min, float max, float output, bool live) {
-  draw_text(label, area.x, y, PANEL_TEXT_SIZE, COLOR_TEXT);
-  draw_text_right(value, area.x + area.width, y, PANEL_TEXT_SIZE, COLOR_MUTED);
+  draw_text(label, area.x, y, TEXT_NORMAL, COLOR_TEXT);
+  draw_text_right(value, area.x + area.width, y, TEXT_NORMAL, COLOR_MUTED);
   panel_slider(cp, panel_row_rect(area, y, SLIDER_HEIGHT, SLIDER_HANDLE_RADIUS), v, min, max, output, live);
-  return y + PANEL_TEXT_SIZE + PANEL_ROW_GAP;
+  return y + TEXT_NORMAL + PANEL_ROW_GAP;
 }
 
-static float panel_light(ControlsPanel *cp, Pad *pad, Rectangle area, float y) {
+static float panel_light_bar(ControlsPanel *cp, Pad *pad, Rectangle area, float y) {
   LightBar *l = &pad->out.light;
   bool rgb = pad_cap(pad, SDL_PROP_JOYSTICK_CAP_RGB_LED_BOOLEAN);
   y = panel_title("Light bar", area, y);
@@ -287,14 +301,14 @@ static float panel_light(ControlsPanel *cp, Pad *pad, Rectangle area, float y) {
     Vector3 hsv = l->hsv;
     char degrees[16];
     snprintf(degrees, sizeof(degrees), "%d", (int)lroundf(hsv.x));
-    draw_text("Hue", area.x, y, PANEL_TEXT_SIZE, COLOR_TEXT);
-    draw_text_right(degrees, area.x + area.width, y, PANEL_TEXT_SIZE, COLOR_MUTED);
+    draw_text("Hue", area.x, y, TEXT_NORMAL, COLOR_TEXT);
+    draw_text_right(degrees, area.x + area.width, y, TEXT_NORMAL, COLOR_MUTED);
     if (panel_hue_strip(cp, &l->hsv.x, panel_row_rect(area, y, STRIP_HEIGHT, 0), &hsv.x)) {
       if (hsv.y <= 0) hsv.y = 1;
       if (hsv.z <= 0) hsv.z = 1;
       light_set_hsv(l, hsv);
     }
-    y += PANEL_TEXT_SIZE + PANEL_ROW_GAP;
+    y += TEXT_NORMAL + PANEL_ROW_GAP;
   }
 
   Vector3 hsv = l->hsv;
@@ -302,10 +316,64 @@ static float panel_light(ControlsPanel *cp, Pad *pad, Rectangle area, float y) {
   if (!rgb) hsv.y = 0;
   char percent[16];
   snprintf(percent, sizeof(percent), "%d%%", (int)lroundf(hsv.z * 100));
-  draw_text("Brightness", area.x, y, PANEL_TEXT_SIZE, COLOR_TEXT);
-  draw_text_right(percent, area.x + area.width, y, PANEL_TEXT_SIZE, COLOR_MUTED);
+  draw_text("Brightness", area.x, y, TEXT_NORMAL, COLOR_TEXT);
+  draw_text_right(percent, area.x + area.width, y, TEXT_NORMAL, COLOR_MUTED);
   if (panel_value_strip(cp, &l->hsv.z, panel_row_rect(area, y, STRIP_HEIGHT, 0), &hsv.z, full)) light_set_hsv(l, hsv);
-  return y + PANEL_TEXT_SIZE;
+  return y + TEXT_NORMAL;
+}
+
+static void draw_player_dots(Rectangle r, unsigned mask, Color lit) {
+  float x = r.x + r.width / 2 - (PLAYER_LED_COUNT - 1) * PLAYER_DOT_SPACING / 2.0f;
+  for (int i = 0; i < PLAYER_LED_COUNT; i++) {
+    Vector2 c = {x + i * PLAYER_DOT_SPACING, r.y + r.height / 2};
+    if (mask & (1u << i)) DrawCircleV(c, PLAYER_DOT_RADIUS, lit);
+    else DrawCircleV(c, PLAYER_DOT_OFF_RADIUS, COLOR_OUTLINE);
+  }
+}
+
+static int panel_segments(ControlsPanel *cp, Rectangle r, const char *const labels[], int count, int selected) {
+  int clicked = -1;
+  float cell = (r.width - (count - 1) * BUTTON_GAP) / count;
+  for (int i = 0; i < count; i++) {
+    Rectangle b = {r.x + i * (cell + BUTTON_GAP), r.y, cell, r.height};
+    if (panel_button(cp, b, labels[i], i == selected ? BUTTON_SELECTED : BUTTON_NORMAL, 0)) clicked = i;
+  }
+  return clicked;
+}
+
+static Rectangle panel_control_row(const char *label, Rectangle area, float y) {
+  draw_text(label, area.x, y + (BUTTON_HEIGHT - TEXT_NORMAL) / 2.0f, TEXT_NORMAL, COLOR_TEXT);
+  return (Rectangle){area.x + ROW_LABEL_WIDTH, y, area.width - ROW_LABEL_WIDTH, BUTTON_HEIGHT};
+}
+
+static float panel_player_leds(ControlsPanel *cp, Pad *pad, Rectangle area, float y) {
+  PlayerLeds *p = &pad->out.player_leds;
+  unsigned lit = pad_lights(pad).player;
+  y = panel_title("Player LEDs", area, y);
+
+  int count = ARRAY_LEN(PLAYER_LED_PATTERNS);
+  float cell = (area.width - (count - 1) * BUTTON_GAP) / count;
+  for (int i = 0; i < count; i++) {
+    Rectangle b = {area.x + i * (cell + BUTTON_GAP), y, cell, BUTTON_HEIGHT};
+    bool selected = lit == PLAYER_LED_PATTERNS[i];
+    if (panel_button(cp, b, "", selected ? BUTTON_SELECTED : BUTTON_NORMAL, 0)) player_leds_set(p, PLAYER_LED_PATTERNS[i]);
+    draw_player_dots(b, PLAYER_LED_PATTERNS[i], selected ? COLOR_BG : COLOR_PRESS);
+  }
+  y += BUTTON_HEIGHT + PANEL_ROW_GAP;
+
+  int level = -1;
+  for (int i = 0; i < ARRAY_LEN(PLAYER_LED_LEVELS); i++) {
+    if (p->level_set && p->level == PLAYER_LED_LEVELS[i]) level = i;
+  }
+  Rectangle row = panel_control_row("Brightness", area, y);
+  int clicked = panel_segments(cp, row, PLAYER_LED_LEVEL_NAMES, ARRAY_LEN(PLAYER_LED_LEVEL_NAMES), level);
+  if (clicked >= 0) player_leds_set_level(p, PLAYER_LED_LEVELS[clicked]);
+  y += BUTTON_HEIGHT + PANEL_ROW_GAP;
+
+  row = panel_control_row("Transition", area, y);
+  clicked = panel_segments(cp, row, PLAYER_LED_TRANSITIONS, ARRAY_LEN(PLAYER_LED_TRANSITIONS), p->fade);
+  if (clicked >= 0) player_leds_set_fade(p, clicked == 1);
+  return y + BUTTON_HEIGHT;
 }
 
 static float panel_rumble(ControlsPanel *cp, Pad *pad, Rectangle area, float y, double now) {
@@ -370,7 +438,7 @@ static float panel_power(ControlsPanel *cp, Pad *pad, Rectangle area, float y, d
   y += BUTTON_HEIGHT + PANEL_LABEL_GAP;
 
   const char *note = wired ? "Wired. Unplug it to turn it off." : !o->address[0] ? "No Bluetooth address found for it." : "Turns it off by disconnecting it.";
-  return draw_wrapped(note, area.x, y, area.width, PANEL_NOTE_SIZE, COLOR_MUTED);
+  return draw_wrapped(note, area.x, y, area.width, TEXT_SMALL, COLOR_MUTED);
 }
 
 static void controls_panel_draw(ControlsPanel *cp, Pad *pad, Rectangle bounds) {
@@ -381,9 +449,9 @@ static void controls_panel_draw(ControlsPanel *cp, Pad *pad, Rectangle bounds) {
   float inner = bounds.width - 2 * PANEL_PADDING;
   Rectangle view = bounds;
   if (now < cp->error_until) {
-    float error_height = wrap_text(cp->error, 0, 0, inner, PANEL_NOTE_SIZE, BLANK, false) + PANEL_PADDING;
+    float error_height = wrap_text(cp->error, 0, 0, inner, TEXT_SMALL, BLANK, false) + PANEL_PADDING;
     view.height -= error_height;
-    draw_wrapped(cp->error, bounds.x + PANEL_PADDING, view.y + view.height, inner, PANEL_NOTE_SIZE, COLOR_WARN);
+    draw_wrapped(cp->error, bounds.x + PANEL_PADDING, view.y + view.height, inner, TEXT_SMALL, COLOR_WARN);
   }
   cp->clip = view;
 
@@ -394,7 +462,8 @@ static void controls_panel_draw(ControlsPanel *cp, Pad *pad, Rectangle bounds) {
   float top = view.y + PANEL_PADDING - cp->scroll;
   float y = top;
   BeginScissorMode((int)view.x, (int)view.y, (int)view.width, (int)view.height);
-  if (pad_has_light(pad)) y = panel_light(cp, pad, area, y) + PANEL_SECTION_GAP;
+  if (pad_has_light(pad)) y = panel_light_bar(cp, pad, area, y) + PANEL_SECTION_GAP;
+  if (pad_has_player_leds(pad)) y = panel_player_leds(cp, pad, area, y) + PANEL_SECTION_GAP;
   if (pad_has_rumble(pad)) y = panel_rumble(cp, pad, area, y, now) + PANEL_SECTION_GAP;
   y = panel_power(cp, pad, area, y, now);
   EndScissorMode();

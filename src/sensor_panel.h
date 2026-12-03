@@ -47,12 +47,12 @@ static int touchpad_fingers(SDL_Gamepad *g) {
 }
 
 static float finger_row_width(void) {
-  float pair = measure_text("x", BAR_ROW_TEXT_SIZE) + FINGER_LABEL_GAP + measure_text("0.00", BAR_ROW_TEXT_SIZE);
+  float pair = measure_text("x", TEXT_NORMAL) + FINGER_LABEL_GAP + measure_text("0.00", TEXT_NORMAL);
   return FINGER_NAME_WIDTH + 2 * pair + FINGER_PAIR_GAP;
 }
 
 static float touchpad_label_width(void) {
-  return measure_text(TOUCHPAD_LABEL, BAR_ROW_TEXT_SIZE) + TOUCHPAD_LABEL_GAP;
+  return measure_text(TOUCHPAD_LABEL, TEXT_NORMAL) + TOUCHPAD_LABEL_GAP;
 }
 
 static int fingers_per_line(SDL_Gamepad *g, float max_width) {
@@ -73,7 +73,7 @@ static void finger_name(char *name, size_t size, int touchpads, int t, int i) {
 }
 
 static void draw_finger_row(const char *name, bool down, float x, float y, float fx, float fy) {
-  int size = BAR_ROW_TEXT_SIZE;
+  int size = TEXT_NORMAL;
   draw_text(name, x, y, size, down ? COLOR_TEXT : COLOR_MUTED);
   x += FINGER_NAME_WIDTH;
   if (!down) {
@@ -102,7 +102,7 @@ static void draw_touchpad(SDL_Gamepad *g, Rectangle box) {
   int per_line = fingers_per_line(g, box.width);
   float left = box.x + touchpad_label_width();
   int k = 0;
-  draw_text(TOUCHPAD_LABEL, box.x, box.y, BAR_ROW_TEXT_SIZE, COLOR_MUTED);
+  draw_text(TOUCHPAD_LABEL, box.x, box.y, TEXT_NORMAL, COLOR_MUTED);
 
   for (int t = 0; t < touchpads; t++) {
     for (int i = 0; i < SDL_GetNumGamepadTouchpadFingers(g, t); i++, k++) {
@@ -120,10 +120,10 @@ static void draw_touchpad(SDL_Gamepad *g, Rectangle box) {
 static float draw_motion_row(const char *label, float value, float range, const char *fmt, Rectangle bounds, float y) {
   char text[16];
   snprintf(text, sizeof(text), fmt, value);
-  Rectangle bar = {bounds.x + BAR_VALUE_WIDTH, y + (BAR_ROW_TEXT_SIZE - BAR_HEIGHT) / 2.0f, bounds.width - BAR_VALUE_WIDTH - MOTION_LABEL_WIDTH, BAR_HEIGHT};
-  draw_text_right(text, bar.x - MOTION_VALUE_GAP, y, BAR_ROW_TEXT_SIZE, COLOR_TEXT);
+  Rectangle bar = {bounds.x + BAR_VALUE_WIDTH, y + (TEXT_NORMAL - BAR_HEIGHT) / 2.0f, bounds.width - BAR_VALUE_WIDTH - MOTION_LABEL_WIDTH, BAR_HEIGHT};
+  draw_text_right(text, bar.x - MOTION_VALUE_GAP, y, TEXT_NORMAL, COLOR_TEXT);
   draw_center_bar(bar, value, range);
-  draw_text_right(label, bounds.x + bounds.width, y, BAR_ROW_TEXT_SIZE, COLOR_MUTED);
+  draw_text_right(label, bounds.x + bounds.width, y, TEXT_NORMAL, COLOR_MUTED);
   return y + BAR_ROW_HEIGHT;
 }
 
@@ -132,7 +132,7 @@ static float draw_sensor_block(SDL_Gamepad *g, SDL_SensorType type, const char *
   float v[3];
   if (!SDL_GamepadHasSensor(g, type) || !SDL_GetGamepadSensorData(g, type, v, 3)) return y;
 
-  draw_text(title, bounds.x, y, BAR_ROW_TEXT_SIZE, COLOR_MUTED);
+  draw_text(title, bounds.x, y, TEXT_NORMAL, COLOR_MUTED);
   y += BAR_ROW_HEIGHT;
   for (int i = 0; i < 3; i++) y = draw_motion_row(AXES[i], v[i] * scale, range, fmt, bounds, y);
   return y + MOTION_BLOCK_GAP;

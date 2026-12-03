@@ -14,26 +14,21 @@
 #define COLOR_MUTED (Color){150, 160, 180, 255}
 #define COLOR_WARN (Color){235, 87, 87, 255}
 
-#define BODY_TEXT_SIZE 22
-#define BAR_ROW_TEXT_SIZE 17
-#define BAR_ROW_HEIGHT 22
+#define TEXT_LARGE 22
+#define TEXT_NORMAL 19
+#define TEXT_SMALL 16
+#define BAR_ROW_HEIGHT 25
 #define BAR_HEIGHT 10
-#define BAR_VALUE_WIDTH 64
+#define BAR_VALUE_WIDTH 72
 #define FONT_CACHE_SIZE 64
 #define FONT_GLYPH_PADDING 4
 #define FONT_GAMMA 1.6f
-#define MIN_TEXT_SIZE 12
 
 static unsigned char FONT_DATA[] = {
 #include "font_ttf.inc"
 };
 
 static Font font_cache[FONT_CACHE_SIZE];
-
-static int text_size(float size) {
-  int px = (int)roundf(size);
-  return px < MIN_TEXT_SIZE ? MIN_TEXT_SIZE : px;
-}
 
 static Font load_font(int px) {
   unsigned char gamma[256];
@@ -67,13 +62,11 @@ static void ui_unload_fonts(void) {
 }
 
 static int measure_text(const char *text, int size) {
-  int px = text_size(size);
-  return (int)ceilf(MeasureTextEx(ui_font(px), text, (float)px, 0).x);
+  return (int)ceilf(MeasureTextEx(ui_font(size), text, (float)size, 0).x);
 }
 
 static void draw_text(const char *text, float x, float y, int size, Color color) {
-  int px = text_size(size);
-  DrawTextEx(ui_font(px), text, (Vector2){roundf(x), roundf(y - (px - size) / 2.0f)}, (float)px, 0, color);
+  DrawTextEx(ui_font(size), text, (Vector2){roundf(x), roundf(y)}, (float)size, 0, color);
 }
 
 static void ui_apply_theme(void) {
@@ -89,8 +82,8 @@ static void ui_apply_theme(void) {
   GuiSetStyle(DEFAULT, LINE_COLOR, ColorToInt(COLOR_OUTLINE));
   GuiSetStyle(DEFAULT, BACKGROUND_COLOR, ColorToInt(COLOR_BG));
 
-  GuiSetFont(ui_font(BODY_TEXT_SIZE));
-  GuiSetStyle(DEFAULT, TEXT_SIZE, BODY_TEXT_SIZE);
+  GuiSetFont(ui_font(TEXT_LARGE));
+  GuiSetStyle(DEFAULT, TEXT_SIZE, TEXT_LARGE);
   GuiSetStyle(DEFAULT, TEXT_SPACING, 0);
   GuiEnableTooltip();
 }
@@ -129,7 +122,7 @@ static void draw_bar_tick(Rectangle bar, float fraction) {
 static Rectangle bar_row_bar(Rectangle bounds, float y, float label_width) {
   return (Rectangle){
     bounds.x + label_width,
-    y + (BAR_ROW_TEXT_SIZE - BAR_HEIGHT) / 2.0f,
+    y + (TEXT_NORMAL - BAR_HEIGHT) / 2.0f,
     bounds.width - label_width - BAR_VALUE_WIDTH,
     BAR_HEIGHT,
   };
@@ -154,7 +147,7 @@ static void draw_label_pair(const char *label, const char *fmt, float value, flo
 }
 
 static float draw_bar_row(const char *label, float value, float range, const char *fmt, Rectangle bounds, float y, float label_width) {
-  draw_label_value(label, fmt, value, bounds.x, bounds.x + bounds.width, y, BAR_ROW_TEXT_SIZE);
+  draw_label_value(label, fmt, value, bounds.x, bounds.x + bounds.width, y, TEXT_NORMAL);
   draw_center_bar(bar_row_bar(bounds, y, label_width), value, range);
   return y + BAR_ROW_HEIGHT;
 }

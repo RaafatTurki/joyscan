@@ -27,6 +27,15 @@
 #define POWER_OFFS_MAX 8
 #define BT_ADDRESS_SIZE 18
 #define BUS_BLUETOOTH 5
+#define PLAYER_LED_COUNT 5
+#define DS5_EFFECT_SIZE 47
+#define DS5_VALID_FLAG1 1
+#define DS5_VALID_FLAG2 38
+#define DS5_LED_BRIGHTNESS 42
+#define DS5_PLAYER_LEDS 43
+#define DS5_PLAYER_LEDS_ENABLE 0x10
+#define DS5_LED_BRIGHTNESS_ENABLE 0x01
+#define DS5_PLAYER_LEDS_INSTANT 0x20
 
 typedef enum {
   RUMBLE_CONSTANT,
@@ -66,9 +75,27 @@ typedef struct {
   double last_sent;
 } LightBar;
 
+typedef enum {
+  PLAYER_LED_HIGH,
+  PLAYER_LED_MEDIUM,
+  PLAYER_LED_LOW,
+  PLAYER_LED_LEVEL_COUNT,
+} PlayerLedLevel;
+
+typedef struct {
+  bool set;
+  unsigned mask;
+  bool level_set;
+  PlayerLedLevel level;
+  bool fade;
+  bool dirty;
+  int player;
+} PlayerLeds;
+
 typedef struct {
   Rumble rumble;
   LightBar light;
+  PlayerLeds player_leds;
   char address[BT_ADDRESS_SIZE];
   double power_confirm_until;
   double powering_off_until;
@@ -115,6 +142,7 @@ static void outputs_init(PadOutputs *o, SDL_Joystick *joy) {
   memset(o, 0, sizeof(*o));
   o->rumble = (Rumble){.level = {0.75f, 0.75f, 0.5f, 0.5f}, .duration = 1.0f};
   o->light.hsv = (Vector3){240, 1, 1};
+  o->player_leds.player = SDL_GetJoystickPlayerIndex(joy);
   joystick_bt_address(joy, o->address);
 }
 
@@ -192,6 +220,42 @@ static bool light_update(LightBar *l, SDL_Joystick *joy, double now) {
   l->dirty = false;
   l->last_sent = now;
   return SDL_SetJoystickLED(joy, l->color.r, l->color.g, l->color.b);
+}
+
+static void player_leds_set(PlayerLeds *p, unsigned mask) {
+  p->mask = mask & ((1u << PLAYER_LED_COUNT) - 1);
+  p->set = true;
+  p->dirty = true;
+}
+
+static void player_leds_set_level(PlayerLeds *p, PlayerLedLevel level) {
+  p->level = level;
+  p->level_set = true;
+  p->dirty = true;
+}
+
+static void player_leds_set_fade(PlayerLeds *p, bool fade) {
+  p->fade = fade;
+  p->dirty = p->set;
+}
+
+static bool player_leds_update(PlayerLeds *p, SDL_Joystick *joy) {
+  int player = SDL_GetJoystickPlayerIndex(joy);
+  if (player != p->player && p->set) p->dirty = true;
+  p->player = player;
+  if (!p->dirty) return true;
+  p->dirty = false;
+
+  Uint8 effect[DS5_EFFECT_SIZE] = {0};
+  if (p->set) {
+    effect[DS5_VALID_FLAG1] = DS5_PLAYER_LEDS_ENABLE;
+    effect[DS5_PLAYER_LEDS] = (Uint8)(p->mask | (p->fade ? 0 : DS5_PLAYER_LEDS_INSTANT));
+  }
+  if (p->level_set) {
+    effect[DS5_VALID_FLAG2] = DS5_LED_BRIGHTNESS_ENABLE;
+    effect[DS5_LED_BRIGHTNESS] = (Uint8)p->level;
+  }
+  return SDL_SendJoystickEffect(joy, effect, sizeof(effect));
 }
 
 typedef struct {

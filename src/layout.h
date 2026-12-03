@@ -15,10 +15,9 @@
 #define STICK_PANEL_MIN_CTRL_WIDTH 250
 #define MOTION_SIDE_WIDTH 200
 
-#define FOOTER_TEXT_SIZE 14
 #define FOOTER_MARGIN 10
 #define FOOTER_LINES 2
-#define FOOTER_HEIGHT (FOOTER_MARGIN + FOOTER_LINES * FOOTER_TEXT_SIZE)
+#define FOOTER_HEIGHT (FOOTER_MARGIN + FOOTER_LINES * TEXT_SMALL)
 
 #define LAYOUT_BOXES(X) \
   X(TAB_STRIP) X(STATUS_BAR) X(CONTROLS) X(STICK_LEFT) X(STICK_RIGHT) X(CONTROLLER) X(EXTRAS) \
@@ -55,11 +54,15 @@ typedef struct {
 } LayoutPlan;
 
 static float side_column_width(float stick_scale, bool motion) {
-  return fmaxf(STICK_PANEL_WIDTH * stick_scale, motion ? MOTION_SIDE_WIDTH : 0);
+  return fmaxf(stick_panel_width(stick_scale), motion ? MOTION_SIDE_WIDTH : 0);
+}
+
+static float motion_block_space(bool motion) {
+  return motion ? LAYOUT_PADDING + MOTION_BLOCK_HEIGHT : 0;
 }
 
 static float side_column_height(float stick_scale, bool motion) {
-  return STICK_PANEL_HEIGHT * stick_scale + (motion ? LAYOUT_PADDING + MOTION_BLOCK_HEIGHT : 0);
+  return stick_panel_height(stick_scale) + motion_block_space(motion);
 }
 
 typedef struct {
@@ -84,7 +87,7 @@ static LayoutPlan layout_plan(int w, int h, const Pads *ps, bool raw_view, bool 
   bool has_touchpad = gamepad_has_touchpad(g);
   bool has_motion = gamepad_has_motion(g);
   float side_space = (width - STICK_PANEL_MIN_CTRL_WIDTH - 2 * LAYOUT_PADDING) / 2;
-  float side_scale = fminf(1.0f, fminf((height - side_column_height(0, has_motion)) / STICK_PANEL_HEIGHT, side_space / STICK_PANEL_WIDTH));
+  float side_scale = stick_scale_for(side_space, height - motion_block_space(has_motion));
   if (has_motion && side_space < MOTION_SIDE_WIDTH) side_scale = 0;
   if (side_scale >= STICK_PANEL_MIN_SCALE) {
     plan.side_sensors = true;
@@ -116,8 +119,7 @@ static LayoutPlan layout_plan(int w, int h, const Pads *ps, bool raw_view, bool 
     if (plan.touchpad || plan.motion) height -= plan.sensor_height + LAYOUT_PADDING;
   }
 
-  float by_width = (width - STICK_PANEL_MIN_CTRL_WIDTH - 2 * LAYOUT_PADDING) / (2 * STICK_PANEL_WIDTH);
-  float scale = fminf(1.0f, fminf(height / STICK_PANEL_HEIGHT, by_width));
+  float scale = stick_scale_for((width - STICK_PANEL_MIN_CTRL_WIDTH - 2 * LAYOUT_PADDING) / 2, height);
   plan.stick_scale = scale < STICK_PANEL_MIN_SCALE ? 0 : scale;
   return plan;
 }
@@ -179,11 +181,11 @@ static void layout_side_sensors(Layout *l, Rectangle r, LayoutPlan plan) {
   }
   if (plan.touchpad) l->box[BOX_TOUCHPAD] = (Rectangle){center.x + (center.width - plan.touchpad_width) / 2, y + LAYOUT_PADDING, plan.touchpad_width, plan.touchpad_height};
 
-  float stick_width = STICK_PANEL_WIDTH * plan.stick_scale;
+  float stick_width = stick_panel_width(plan.stick_scale);
   float top = r.y + (r.height - column_height) / 2;
   float left = controller.x - LAYOUT_PADDING - column_width;
   float right = controller.x + controller.width + LAYOUT_PADDING;
-  Rectangle stick = {0, top, stick_width, STICK_PANEL_HEIGHT * plan.stick_scale};
+  Rectangle stick = {0, top, stick_width, stick_panel_height(plan.stick_scale)};
   stick.x = left + (column_width - stick_width) / 2;
   l->box[BOX_STICK_LEFT] = stick;
   stick.x = right + (column_width - stick_width) / 2;
@@ -215,7 +217,7 @@ static Layout layout_compute(int w, int h, LayoutPlan plan) {
   if (plan.touchpad || plan.motion) layout_sensors(&l, cut_bottom(&r, plan.sensor_height, LAYOUT_PADDING), plan);
   if (plan.extras) l.box[BOX_EXTRAS] = cut_bottom(&r, EXTRAS_HEIGHT, LAYOUT_PADDING);
 
-  float stick_width = STICK_PANEL_WIDTH * plan.stick_scale;
+  float stick_width = stick_panel_width(plan.stick_scale);
   float sticks_width = plan.stick_scale > 0 ? 2 * (stick_width + LAYOUT_PADDING) : 0;
   Vector2 ctrl_size = plan.ctrl_size;
   float ctrl_width = fminf(fminf(ctrl_size.x, r.width - sticks_width), r.height * ctrl_size.x / ctrl_size.y);
@@ -224,7 +226,7 @@ static Layout layout_compute(int w, int h, LayoutPlan plan) {
   l.box[BOX_CONTROLLER] = controller;
 
   if (plan.stick_scale > 0) {
-    Rectangle stick = center_in(r, stick_width, STICK_PANEL_HEIGHT * plan.stick_scale);
+    Rectangle stick = center_in(r, stick_width, stick_panel_height(plan.stick_scale));
     stick.x = controller.x - LAYOUT_PADDING - stick_width;
     l.box[BOX_STICK_LEFT] = stick;
     stick.x = controller.x + controller.width + LAYOUT_PADDING;

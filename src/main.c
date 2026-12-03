@@ -30,6 +30,7 @@ static const char *CREDITS[FOOTER_LINES] = {"raafat.turki@protonmail.com", "muha
 
 #define FOOTER_KEY_GAP 24
 #define OSD_WIDTH 300
+#define NO_CONTROLLER_TITLE_SIZE 30
 
 static const struct {
   const char *key, *hint, *help;
@@ -37,7 +38,7 @@ static const struct {
   {"Up/Down", "switch controller", "Cycle between connected controllers"},
   {"1-8", "jump to controller", "Jump to controller N"},
   {"V", "raw view", "Toggle the raw view (every axis, button and hat, unmapped)"},
-  {"C", "controls", "Show or hide the controls panel (light bar, rumble, power off)"},
+  {"C", "controls", "Show or hide the controls panel (lights, rumble, power off)"},
   {"R", "reset measurements", "Reset measurements: traces, drift, travel, chatter"},
   {"Q", "quit", "Quit"},
 };
@@ -46,11 +47,11 @@ static void draw_footer(int w, int h) {
   float x = FOOTER_MARGIN;
   for (int i = 0; i < ARRAY_LEN(KEYS); i++) {
     const char *hint = TextFormat("%s: %s", KEYS[i].key, KEYS[i].hint);
-    x = draw_text_run(hint, x, h - FOOTER_MARGIN - FOOTER_TEXT_SIZE, FOOTER_TEXT_SIZE, COLOR_MUTED, FOOTER_KEY_GAP);
+    x = draw_text_run(hint, x, h - FOOTER_MARGIN - TEXT_SMALL, TEXT_SMALL, COLOR_MUTED, FOOTER_KEY_GAP);
   }
   for (int i = 0; i < FOOTER_LINES; i++) {
-    float y = h - FOOTER_MARGIN - (FOOTER_LINES - i) * FOOTER_TEXT_SIZE;
-    draw_text_right(CREDITS[i], w - FOOTER_MARGIN, y, FOOTER_TEXT_SIZE, COLOR_TEXT);
+    float y = h - FOOTER_MARGIN - (FOOTER_LINES - i) * TEXT_SMALL;
+    draw_text_right(CREDITS[i], w - FOOTER_MARGIN, y, TEXT_SMALL, COLOR_TEXT);
   }
 }
 
@@ -83,8 +84,8 @@ static void draw_no_controller(int w, int h) {
 
   Rectangle screen = {0, 0, (float)w, (float)h};
   float text_y = top + ctrl_height + 30;
-  draw_text_centered("No controller detected", screen, text_y, 30, COLOR_TEXT);
-  draw_text_centered("Connect one over USB or Bluetooth", screen, text_y + 40, 20, COLOR_MUTED);
+  draw_text_centered("No controller detected", screen, text_y, NO_CONTROLLER_TITLE_SIZE, COLOR_TEXT);
+  draw_text_centered("Connect one over USB or Bluetooth", screen, text_y + NO_CONTROLLER_TITLE_SIZE + 10, TEXT_LARGE, COLOR_MUTED);
 }
 
 static void draw_current_pad(Pads *pads, ControlsPanel *controls, int w, int h) {
@@ -101,7 +102,7 @@ static void draw_current_pad(Pads *pads, ControlsPanel *controls, int w, int h) 
     Rectangle ctrl_box = layout.box[BOX_CONTROLLER];
     CtrlLights lights = pad_lights(pad);
     controller_draw(pad->gamepad, pad->smooth, &pad->diag, &lights, ctrl_box, 1);
-    controller_draw_chatter(&pad->diag, ctrl_box, ctrl_box.y + ctrl_box.height - BAR_ROW_TEXT_SIZE);
+    controller_draw_chatter(&pad->diag, ctrl_box, ctrl_box.y + ctrl_box.height - TEXT_NORMAL);
     if (plan.extras) controller_draw_extras(pad->gamepad, &pad->diag, layout.box[BOX_EXTRAS]);
     sensor_panel_draw(pad->gamepad, layout.box[BOX_TOUCHPAD], layout.box[BOX_GYRO], layout.box[BOX_ACCEL]);
   }

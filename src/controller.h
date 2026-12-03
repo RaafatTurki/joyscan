@@ -83,6 +83,7 @@ static const struct {
 typedef struct {
   Color bar;
   unsigned player;
+  float player_dim;
 } CtrlLights;
 
 typedef struct {
@@ -214,7 +215,7 @@ static void ctrl_rasterize(CtrlDrawing *d, const CtrlFrame *f) {
   Color bar = f->lights.bar;
   if (d->light_bar && (bar.r || bar.g || bar.b)) svg_set_fill(d->light_bar, bar);
   for (int i = 0; i < CTRL_PLAYER_LEDS; i++) {
-    if (d->player_leds[i] && (f->lights.player & (1u << i))) svg_set_stroke(d->player_leds[i], COLOR_PRESS);
+    if (d->player_leds[i] && (f->lights.player & (1u << i))) svg_set_stroke(d->player_leds[i], Fade(COLOR_PRESS, 1 - f->lights.player_dim));
   }
 
   svg_rasterize(&d->svg);
@@ -288,12 +289,11 @@ static void controller_draw_chatter(const Diag *diag, Rectangle area, float y) {
     len += snprintf(text + len, sizeof(text) - len, " %s x%d", SDL_GetGamepadStringForButton((SDL_GamepadButton)i), diag->buttons[i].chatter);
     any = true;
   }
-  if (any) draw_text_centered(text, area, y, BAR_ROW_TEXT_SIZE, COLOR_WARN);
+  if (any) draw_text_centered(text, area, y, TEXT_NORMAL, COLOR_WARN);
 }
 
 #define EXTRAS_HEIGHT 28
 #define EXTRAS_GAP 8
-#define EXTRAS_TEXT_SIZE 16
 #define EXTRAS_CHIP_PADDING 12
 #define EXTRAS_LABEL "Extra buttons"
 #define EXTRAS_LABEL_GAP 14
@@ -328,17 +328,17 @@ static const char *extra_name(SDL_GamepadButton b) {
 }
 
 static float extra_chip_width(SDL_GamepadButton b) {
-  return measure_text(extra_name(b), EXTRAS_TEXT_SIZE) + 2 * EXTRAS_CHIP_PADDING;
+  return measure_text(extra_name(b), TEXT_NORMAL) + 2 * EXTRAS_CHIP_PADDING;
 }
 
 static void controller_draw_extras(SDL_Gamepad *g, const Diag *diag, Rectangle row) {
-  float width = measure_text(EXTRAS_LABEL, BAR_ROW_TEXT_SIZE) + EXTRAS_LABEL_GAP - EXTRAS_GAP;
+  float width = measure_text(EXTRAS_LABEL, TEXT_NORMAL) + EXTRAS_LABEL_GAP - EXTRAS_GAP;
   for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; i++) {
     if (controller_is_extra(g, i)) width += extra_chip_width(i) + EXTRAS_GAP;
   }
 
   float x = row.x + (row.width - width) / 2;
-  x = draw_text_run(EXTRAS_LABEL, x, row.y + (EXTRAS_HEIGHT - BAR_ROW_TEXT_SIZE) / 2.0f, BAR_ROW_TEXT_SIZE, COLOR_MUTED, EXTRAS_LABEL_GAP);
+  x = draw_text_run(EXTRAS_LABEL, x, row.y + (EXTRAS_HEIGHT - TEXT_NORMAL) / 2.0f, TEXT_NORMAL, COLOR_MUTED, EXTRAS_LABEL_GAP);
   for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; i++) {
     if (!controller_is_extra(g, i)) continue;
     Rectangle chip = {x, row.y, extra_chip_width(i), EXTRAS_HEIGHT};
@@ -346,7 +346,7 @@ static void controller_draw_extras(SDL_Gamepad *g, const Diag *diag, Rectangle r
     bool chatter = diag->buttons[i].chatter > 0;
     if (down) DrawRectangleRounded(chip, 0.5f, 8, COLOR_PRESS);
     DrawRectangleRoundedLinesEx(chip, 0.5f, 8, 2, chatter ? COLOR_WARN : COLOR_PRESS);
-    draw_text_centered(extra_name(i), chip, chip.y + (EXTRAS_HEIGHT - EXTRAS_TEXT_SIZE) / 2.0f, EXTRAS_TEXT_SIZE, down ? COLOR_BG : COLOR_TEXT);
+    draw_text_centered(extra_name(i), chip, chip.y + (EXTRAS_HEIGHT - TEXT_NORMAL) / 2.0f, TEXT_NORMAL, down ? COLOR_BG : COLOR_TEXT);
     x += chip.width + EXTRAS_GAP;
   }
 }
